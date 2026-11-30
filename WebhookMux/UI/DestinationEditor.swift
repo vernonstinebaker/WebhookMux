@@ -4,6 +4,7 @@ struct DestinationEditor: View {
     @Bindable var store: MuxStore
     let routeIndex: Int
     let destinationIndex: Int
+    let onBack: () -> Void
 
     @State private var sheetState: EntrySheetState?
     @State private var entryToDelete: EntryRemoval?
@@ -12,56 +13,109 @@ struct DestinationEditor: View {
         store.config.routes[routeIndex].destinations[destinationIndex]
     }
 
-    var body: some View {
-        Form {
-            Section("Destination") {
-                TextField("Name", text: $store.config.routes[routeIndex].destinations[destinationIndex].name)
-                    .onChange(of: destination.name) { _, _ in store.save() }
-                Toggle("Enabled", isOn: $store.config.routes[routeIndex].destinations[destinationIndex].enabled)
-                    .onChange(of: destination.enabled) { _, _ in store.save() }
-                TextField("URL", text: $store.config.routes[routeIndex].destinations[destinationIndex].url)
-                    .onChange(of: destination.url) { _, _ in store.save() }
-                TextField("Method", text: $store.config.routes[routeIndex].destinations[destinationIndex].method)
-                    .onChange(of: destination.method) { _, _ in store.save() }
-                TextField("Content type", text: $store.config.routes[routeIndex].destinations[destinationIndex].contentType)
-                    .onChange(of: destination.contentType) { _, _ in store.save() }
-                Stepper("Retries: \(destination.retries)", value: $store.config.routes[routeIndex].destinations[destinationIndex].retries, in: 0...5)
-                    .onChange(of: destination.retries) { _, _ in store.save() }
-                Picker("Body mode", selection: Binding(
-                    get: { destination.body.mode },
-                    set: { newValue in
-                        store.config.routes[routeIndex].destinations[destinationIndex].body.mode = newValue
-                        store.save()
-                    }
-                )) {
-                    ForEach(BodyMode.allCases, id: \.self) { mode in
-                        Text(mode.rawValue).tag(mode)
-                    }
-                }
+    private var bodyMode: Binding<BodyMode> {
+        Binding(
+            get: { destination.body.mode },
+            set: { newValue in
+                store.config.routes[routeIndex].destinations[destinationIndex].body.mode = newValue
+                store.save()
             }
+        )
+    }
 
-            EntrySection(
-                store: store,
-                container: .fields,
-                entries: destination.body.fields,
-                routeIndex: routeIndex,
-                destinationIndex: destinationIndex,
-                sheetState: $sheetState,
-                entryToDelete: $entryToDelete
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader(
+                title: destination.name,
+                description: "Delivery settings and payload values.",
+                onBack: onBack
             )
 
-            EntrySection(
-                store: store,
-                container: .headers,
-                entries: destination.headers,
-                routeIndex: routeIndex,
-                destinationIndex: destinationIndex,
-                sheetState: $sheetState,
-                entryToDelete: $entryToDelete
-            )
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    SettingsSection(title: "Destination", icon: "paperplane.fill") {
+                        SettingsField(label: "Name") {
+                            StyledSettingsTextField(
+                                text: $store.config.routes[routeIndex].destinations[destinationIndex].name,
+                                placeholder: "Pushover"
+                            )
+                            .onChange(of: destination.name) { _, _ in store.save() }
+                        }
+                        SettingsToggle(
+                            title: "Enabled",
+                            description: "Deliver when the parent route matches.",
+                            isOn: $store.config.routes[routeIndex].destinations[destinationIndex].enabled
+                        )
+                        .onChange(of: destination.enabled) { _, _ in store.save() }
+                        SettingsField(label: "URL") {
+                            StyledSettingsTextField(
+                                text: $store.config.routes[routeIndex].destinations[destinationIndex].url,
+                                placeholder: "https://example.invalid/webhook"
+                            )
+                            .onChange(of: destination.url) { _, _ in store.save() }
+                        }
+                        SettingsField(label: "Method") {
+                            StyledSettingsTextField(
+                                text: $store.config.routes[routeIndex].destinations[destinationIndex].method,
+                                placeholder: "POST"
+                            )
+                            .onChange(of: destination.method) { _, _ in store.save() }
+                        }
+                        SettingsField(label: "Content type") {
+                            StyledSettingsTextField(
+                                text: $store.config.routes[routeIndex].destinations[destinationIndex].contentType,
+                                placeholder: "application/json"
+                            )
+                            .onChange(of: destination.contentType) { _, _ in store.save() }
+                        }
+                        SettingsField(label: "Retries") {
+                            StyledSettingsControl {
+                                Stepper(
+                                    "Retries: \(destination.retries)",
+                                    value: $store.config.routes[routeIndex].destinations[destinationIndex].retries,
+                                    in: 0...5
+                                )
+                                .onChange(of: destination.retries) { _, _ in store.save() }
+                            }
+                        }
+                        SettingsField(label: "Body mode") {
+                            StyledSettingsControl {
+                                Picker("", selection: bodyMode) {
+                                    ForEach(BodyMode.allCases, id: \.self) { mode in
+                                        Text(mode.rawValue.capitalized).tag(mode)
+                                    }
+                                }
+                                .pickerStyle(.segmented)
+                                .labelsHidden()
+                            }
+                        }
+                    }
+
+                    EntrySection(
+                        store: store,
+                        container: .fields,
+                        entries: destination.body.fields,
+                        routeIndex: routeIndex,
+                        destinationIndex: destinationIndex,
+                        sheetState: $sheetState,
+                        entryToDelete: $entryToDelete
+                    )
+
+                    EntrySection(
+                        store: store,
+                        container: .headers,
+                        entries: destination.headers,
+                        routeIndex: routeIndex,
+                        destinationIndex: destinationIndex,
+                        sheetState: $sheetState,
+                        entryToDelete: $entryToDelete
+                    )
+                }
+                .settingsPageInsets()
+            }
+            .cardListSwipeContainer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .formStyle(.grouped)
-        .navigationTitle(destination.name)
         .sheet(item: $sheetState) { state in
             EntrySheet(
                 store: store,
@@ -88,8 +142,8 @@ struct DestinationEditor: View {
 }
 
 /// A separate view per container keeps the parent's invalidation boundary small.
-/// Each row is a unary view with compact pencil/trash controls, a context menu and
-/// a swipe gesture; full-swipe delete is disabled so removal always confirms.
+/// Rows use the shared card row with compact pencil/trash controls, a context
+/// menu and non-full-swipe extras so removal always confirms.
 private struct EntrySection: View {
     let store: MuxStore
     let container: EntryContainer
@@ -100,79 +154,33 @@ private struct EntrySection: View {
     @Binding var entryToDelete: EntryRemoval?
 
     var body: some View {
-        Section {
-            ForEach(entries.keys.sorted(), id: \.self) { key in
-                HStack(spacing: 6) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(key)
-                        Text(kindLabel(entries[key]!))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 4)
-                    Button {
-                        edit(key)
-                    } label: {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Edit")
-                    Button {
-                        entryToDelete = EntryRemoval(key: key, container: container)
-                    } label: {
-                        Image(systemName: "trash")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Remove")
-                }
-                .contextMenu {
-                    Button {
-                        edit(key)
-                    } label: {
-                        Label("Edit", systemImage: "pencil")
-                    }
-                    Button(role: .destructive) {
-                        entryToDelete = EntryRemoval(key: key, container: container)
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button {
-                        edit(key)
-                    } label: {
-                        Label("Edit", systemImage: "pencil")
-                    }
-                    .tint(.blue)
-                    Button(role: .destructive) {
-                        entryToDelete = EntryRemoval(key: key, container: container)
-                    } label: {
-                        Label("Delete", systemImage: "trash")
-                    }
-                }
-            }
+        SettingsSection(
+            title: container.sectionTitle,
+            icon: container == .fields ? "curlybraces" : "number"
+        ) {
             if entries.isEmpty {
-                Text("No entries yet.").foregroundStyle(.secondary)
-            }
-            HStack {
-                Button {
-                    sheetState = EntrySheetState(container: container, draft: EntryDraft())
-                } label: {
-                    Label("Add \(container.itemName)", systemImage: "plus")
+                SettingsEmptyState(
+                    title: "No \(container.itemName)s yet",
+                    subtitle: "Add a \(container.itemName) to include it in this destination.",
+                    systemImage: container == .fields ? "curlybraces" : "number"
+                )
+            } else {
+                VStack(spacing: 8) {
+                    ForEach(entries.keys.sorted(), id: \.self) { key in
+                        SettingsCardRow(
+                            icon: container == .fields ? "curlybraces" : "number",
+                            title: key,
+                            detail: kindLabel(entries[key]!),
+                            onEdit: { edit(key) },
+                            onRemove: { entryToDelete = EntryRemoval(key: key, container: container) }
+                        )
+                    }
                 }
-                Spacer()
             }
-            .padding(.top, 10)
-        } header: {
-            Text(container.sectionTitle)
+
+            SettingsAddRow(title: "Add \(container.itemName)") {
+                sheetState = EntrySheetState(container: container, draft: EntryDraft())
+            }
         }
     }
 
@@ -259,18 +267,31 @@ private struct EntrySheet: View {
                 }
             }
         ) {
-            TextField(container.itemName.capitalized, text: $key)
-            Picker("Kind", selection: $kind) {
-                ForEach(EntryKind.allCases, id: \.self) { entryKind in
-                    Text(entryKind.label).tag(entryKind)
+            SettingsField(label: container.itemName.capitalized) {
+                StyledSettingsTextField(text: $key, placeholder: "Name")
+            }
+            SettingsField(label: "Kind") {
+                StyledSettingsControl {
+                    Picker("", selection: $kind) {
+                        ForEach(EntryKind.allCases, id: \.self) { entryKind in
+                            Text(entryKind.label).tag(entryKind)
+                        }
+                    }
+                    .pickerStyle(.menu)
+                    .labelsHidden()
                 }
             }
-            TextField(
-                kind == .secret ? "Alias (stored, value never shown)" : "Value",
-                text: $value
-            )
+            SettingsField(
+                label: kind == .secret ? "Alias" : "Value",
+                hint: kind == .secret ? "The Keychain alias is stored, never a value." : nil
+            ) {
+                StyledSettingsTextField(
+                    text: $value,
+                    placeholder: kind == .secret ? "Alias (stored, value never shown)" : "Value"
+                )
+            }
             Text("Known aliases: \(SecretAlias.all.joined(separator: ", "))")
-                .font(.caption)
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
         }
     }

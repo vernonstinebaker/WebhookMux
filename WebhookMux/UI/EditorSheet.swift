@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Shared presentation shell for add/edit dialogs. Every management list uses
-/// the same layout: title, form fields, an optional validation message, and
-/// Cancel/Save buttons.
+/// Shared presentation shell for add/edit dialogs. Uses the same typography,
+/// glass fields and button style as the management panes so a sheet never drops
+/// back into a system form.
 struct EditorSheet<Content: View>: View {
     let title: String
     let saveTitle: String
@@ -31,30 +31,45 @@ struct EditorSheet<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.headline)
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader(title: title, description: "")
 
-            Form {
-                content
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    content
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 18)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .formStyle(.grouped)
-            .frame(minWidth: 420, minHeight: 180)
+            .frame(maxWidth: .infinity, minHeight: 160)
 
             if let errorMessage {
-                Text(errorMessage)
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                InlineErrorView(message: errorMessage)
+                    .padding(.horizontal, 22)
+                    .padding(.bottom, 12)
             }
 
-            HStack {
-                Spacer()
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
                 Button("Cancel", action: cancel)
+                    .buttonStyle(SettingsButtonStyle())
                     .keyboardShortcut(.cancelAction)
                 Button(saveTitle, action: save)
+                    .buttonStyle(SettingsButtonStyle(isPrimary: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!canSave)
             }
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .background {
+                Rectangle()
+                    .fill(Color.primary.opacity(0.08))
+                    .frame(height: 1)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
         }
-        .padding()
+        .frame(minWidth: 480, minHeight: 320)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }

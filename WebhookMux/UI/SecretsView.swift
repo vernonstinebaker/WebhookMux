@@ -6,87 +6,59 @@ struct SecretsView: View {
     @State private var aliasToDelete: SecretRemoval?
 
     var body: some View {
-        List {
-            Section("Saved aliases") {
-                ForEach(store.aliases, id: \.self) { saved in
-                    HStack(spacing: 6) {
-                        Image(systemName: "key.fill").foregroundStyle(.secondary)
-                        Text(saved)
-                        Spacer(minLength: 4)
-                        Button {
-                            draft = SecretDraft(alias: saved)
-                        } label: {
-                            Image(systemName: "pencil")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Edit")
-                        Button {
-                            aliasToDelete = SecretRemoval(alias: saved)
-                        } label: {
-                            Image(systemName: "trash")
-                                .font(.system(size: 12))
-                                .foregroundStyle(.secondary)
-                                .frame(width: 28, height: 28)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .help("Remove")
-                    }
-                    .contextMenu {
-                        Button {
-                            draft = SecretDraft(alias: saved)
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
-                        Button(role: .destructive) {
-                            aliasToDelete = SecretRemoval(alias: saved)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button {
-                            draft = SecretDraft(alias: saved)
-                        } label: {
-                            Label("Edit", systemImage: "pencil")
-                        }
-                        .tint(.blue)
-                        Button(role: .destructive) {
-                            aliasToDelete = SecretRemoval(alias: saved)
-                        } label: {
-                            Label("Delete", systemImage: "trash")
-                        }
-                    }
-                }
-                if store.aliases.isEmpty {
-                    Text("No secrets saved yet.").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Button {
-                        draft = SecretDraft(alias: "")
-                    } label: {
-                        Label("Add Secret", systemImage: "plus")
-                    }
-                    Spacer()
-                }
-                .padding(.top, 10)
-            }
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsHeader(
+                title: "Secrets",
+                description: "Keychain-backed values referenced by alias. Values stay masked."
+            )
 
-            Section("Known aliases") {
-                Text(SecretAlias.all.joined(separator: ", "))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    SettingsSection(
+                        title: "Configured Secrets",
+                        icon: "key.fill",
+                        description: "Only alias names are stored in the configuration file."
+                    ) {
+                        if store.aliases.isEmpty {
+                            SettingsEmptyState(
+                                title: "No secrets saved yet",
+                                subtitle: "Add a secret to store its value in the Keychain.",
+                                systemImage: "key.slash"
+                            )
+                        } else {
+                            VStack(spacing: 8) {
+                                ForEach(store.aliases, id: \.self) { alias in
+                                    SettingsCardRow(
+                                        icon: "key.fill",
+                                        title: alias,
+                                        footnote: "Stored in the Keychain",
+                                        onEdit: { draft = SecretDraft(alias: alias) },
+                                        onRemove: { aliasToDelete = SecretRemoval(alias: alias) }
+                                    )
+                                }
+                            }
+                        }
 
-            Section("Status") {
-                Text(store.status).font(.caption)
+                        SettingsAddRow(title: "Add Secret", action: { draft = SecretDraft(alias: "") })
+                    }
+
+                    SettingsSection(title: "Known aliases", icon: "info.circle") {
+                        Text(SecretAlias.all.joined(separator: ", "))
+                            .font(.system(size: 12, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    SettingsSection(title: "Status", icon: "dot.radiowaves.left.and.right") {
+                        SettingsStatusLine(message: store.status)
+                    }
+                }
+                .settingsPageInsets()
             }
+            .cardListSwipeContainer()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .navigationTitle("Secrets")
         .sheet(item: $draft) { draft in
             SecretEditor(store: store, draft: draft)
         }
@@ -127,41 +99,39 @@ private struct SecretEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(draft.alias.isEmpty ? "Add Secret" : "Edit Secret")
-                .font(.headline)
-
-            Form {
-                TextField("Alias", text: $alias)
-                    // Keep macOS Passwords from attaching to the adjacent secure field.
+        EditorSheet(
+            title: draft.alias.isEmpty ? "Add Secret" : "Edit Secret",
+            saveTitle: draft.alias.isEmpty ? "Save" : "Replace",
+            canSave: canSave,
+            cancel: { dismiss() },
+            save: {
+                guard canSave else { return }
+                if store.setSecret(value, alias: alias) {
+                    dismiss()
+                }
+            }
+        ) {
+            SettingsField(label: "Alias") {
+                StyledSettingsTextField(text: $alias, placeholder: "pushover-token")
                     .textContentType(nil)
                     .autocorrectionDisabled()
-                SecureField(
-                    draft.alias.isEmpty ? "Value (masked after entry)" : "Enter a new value to replace",
-                    text: $value
+            }
+            SettingsField(
+                label: "Value",
+                hint: draft.alias.isEmpty
+                    ? "Masked after entry."
+                    : "Enter a new value to replace the stored one."
+            ) {
+                StyledSecureSettingsTextField(
+                    text: $value,
+                    placeholder: draft.alias.isEmpty ? "Value (masked after entry)" : "Enter a new value to replace"
                 )
                 .textContentType(nil)
-                Text("Known aliases: \(SecretAlias.all.joined(separator: ", "))")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .autocorrectionDisabled()
             }
-            .formStyle(.grouped)
-            .frame(minWidth: 380, minHeight: 140)
-
-            HStack {
-                Spacer()
-                Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
-                Button(draft.alias.isEmpty ? "Save" : "Replace") {
-                    guard canSave else { return }
-                    if store.setSecret(value, alias: alias) {
-                        dismiss()
-                    }
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(!canSave)
-            }
+            Text("Known aliases: \(SecretAlias.all.joined(separator: ", "))")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
         }
-        .padding()
     }
 }
