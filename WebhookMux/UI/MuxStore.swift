@@ -24,6 +24,11 @@ final class MuxStore {
 
     var configFileURL: URL { configStore.fileURL }
 
+    /// Form body posted by Send Test Event. Matches Ping Uptime Monitor 3.0.0:
+    /// `application/x-www-form-urlencoded` with a lowercase `message` field only.
+    /// `resolveValue` is case-sensitive, so uppercase `MESSAGE` would arrive empty.
+    static let testEventFormBody = "message=Test%20event"
+
     init(
         configURL: URL = ConfigStore.applicationSupportURL(),
         secrets: any SecretProviding = KeychainSecrets(),
@@ -321,9 +326,7 @@ final class MuxStore {
         var request = URLRequest(url: url)
         request.httpMethod = route.methods.first ?? "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(
-            "MESSAGE=Test%20event&NAME=WebhookMux&URL=https%3A%2F%2Fexample.invalid&STATUS=ok".utf8
-        )
+        request.httpBody = Data(Self.testEventFormBody.utf8)
         do {
             let (data, response) = try await URLSession.shared.data(for: request)
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0

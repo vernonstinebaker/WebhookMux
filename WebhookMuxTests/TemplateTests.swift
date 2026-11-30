@@ -18,6 +18,15 @@ import Testing
         #expect(result.warnings == ["variable ABSENT missing"])
     }
 
+    @Test func variableLookupIsCaseSensitive() {
+        let variables = ["message": "site down"]
+        let secrets = MockSecrets()
+        #expect(resolveValue(.variable("message"), variables: variables, secrets: secrets).value == "site down")
+        let uppercase = resolveValue(.variable("MESSAGE"), variables: variables, secrets: secrets)
+        #expect(uppercase.value == "")
+        #expect(uppercase.warnings == ["variable MESSAGE missing"])
+    }
+
     @Test func missingSecretIsSkippedWithoutValue() {
         let result = resolveValue(.secret("unset"), variables: variables, secrets: MockSecrets())
         #expect(result.value == nil)

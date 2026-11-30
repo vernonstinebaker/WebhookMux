@@ -18,6 +18,11 @@ import Testing
         )
     }
 
+    @Test func testEventBodyMatchesLivePingPayload() {
+        #expect(MuxStore.testEventFormBody == "message=Test%20event")
+        #expect(!MuxStore.testEventFormBody.contains("MESSAGE="))
+    }
+
     @Test func loadsSampleAndPersistsRouteEdits() throws {
         let directory = try tempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
