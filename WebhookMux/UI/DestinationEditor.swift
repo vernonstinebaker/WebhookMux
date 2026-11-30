@@ -88,7 +88,7 @@ struct DestinationEditor: View {
 }
 
 /// A separate view per container keeps the parent's invalidation boundary small.
-/// Each row is a unary view with visible Edit/Delete controls, a context menu and
+/// Each row is a unary view with compact pencil/trash controls, a context menu and
 /// a swipe gesture; full-swipe delete is disabled so removal always confirms.
 private struct EntrySection: View {
     let store: MuxStore
@@ -113,19 +113,25 @@ private struct EntrySection: View {
                     Button {
                         edit(key)
                     } label: {
-                        Label("Edit", systemImage: "pencil")
+                        Image(systemName: "pencil")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .help("Edit \(key)")
+                    .help("Edit")
                     Button {
                         entryToDelete = EntryRemoval(key: key, container: container)
                     } label: {
-                        Label("Delete", systemImage: "trash")
+                        Image(systemName: "trash")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .labelStyle(.iconOnly)
                     .buttonStyle(.plain)
-                    .help("Delete \(key)")
+                    .help("Remove")
                 }
                 .contextMenu {
                     Button {
@@ -156,16 +162,17 @@ private struct EntrySection: View {
             if entries.isEmpty {
                 Text("No entries yet.").foregroundStyle(.secondary)
             }
-        } header: {
             HStack {
-                Text(container.sectionTitle)
-                Spacer()
                 Button {
                     sheetState = EntrySheetState(container: container, draft: EntryDraft())
                 } label: {
                     Label("Add \(container.itemName)", systemImage: "plus")
                 }
+                Spacer()
             }
+            .padding(.top, 10)
+        } header: {
+            Text(container.sectionTitle)
         }
     }
 

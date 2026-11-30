@@ -16,19 +16,25 @@ struct SecretsView: View {
                         Button {
                             draft = SecretDraft(alias: saved)
                         } label: {
-                            Label("Edit", systemImage: "pencil")
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Replace \(saved)")
+                        .help("Edit")
                         Button {
                             aliasToDelete = SecretRemoval(alias: saved)
                         } label: {
-                            Label("Delete", systemImage: "trash")
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Delete \(saved)")
+                        .help("Remove")
                     }
                     .contextMenu {
                         Button {
@@ -59,6 +65,15 @@ struct SecretsView: View {
                 if store.aliases.isEmpty {
                     Text("No secrets saved yet.").foregroundStyle(.secondary)
                 }
+                HStack {
+                    Button {
+                        draft = SecretDraft(alias: "")
+                    } label: {
+                        Label("Add Secret", systemImage: "plus")
+                    }
+                    Spacer()
+                }
+                .padding(.top, 10)
             }
 
             Section("Known aliases") {
@@ -72,16 +87,6 @@ struct SecretsView: View {
             }
         }
         .navigationTitle("Secrets")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    draft = SecretDraft(alias: "")
-                } label: {
-                    Label("Add Secret", systemImage: "plus")
-                }
-                .help("Add or replace a secret")
-            }
-        }
         .sheet(item: $draft) { draft in
             SecretEditor(store: store, draft: draft)
         }

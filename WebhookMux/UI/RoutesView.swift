@@ -23,19 +23,25 @@ struct RoutesView: View {
                         Button {
                             draft = RouteDraft(route: route)
                         } label: {
-                            Label("Edit", systemImage: "pencil")
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Edit \(route.name)")
+                        .help("Edit")
                         Button {
                             routeToDelete = route
                         } label: {
-                            Label("Delete", systemImage: "trash")
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Delete \(route.name)")
+                        .help("Remove")
                     }
                     .contextMenu {
                         Button {
@@ -71,17 +77,16 @@ struct RoutesView: View {
                 }
             }
         }
-        .navigationTitle("Routes")
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    draft = RouteDraft()
-                } label: {
-                    Label("Add Route", systemImage: "plus")
-                }
-                .help("Add a route")
+        HStack {
+            Button {
+                draft = RouteDraft()
+            } label: {
+                Label("Add Route", systemImage: "plus")
             }
+            Spacer()
         }
+        .padding(.top, 10)
+        .navigationTitle("Routes")
         .sheet(item: $draft) { draft in
             RouteSheet(store: store, draft: draft)
         }
@@ -192,19 +197,25 @@ struct RouteEditorView: View {
                         Button {
                             draft = DestinationDraft(destination: destination)
                         } label: {
-                            Label("Edit", systemImage: "pencil")
+                            Image(systemName: "pencil")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Edit \(destination.name)")
+                        .help("Edit")
                         Button {
                             destinationToDelete = destination
                         } label: {
-                            Label("Delete", systemImage: "trash")
+                            Image(systemName: "trash")
+                                .font(.system(size: 12))
+                                .foregroundStyle(.secondary)
+                                .frame(width: 28, height: 28)
+                                .contentShape(Rectangle())
                         }
-                        .labelStyle(.iconOnly)
                         .buttonStyle(.plain)
-                        .help("Delete \(destination.name)")
+                        .help("Remove")
                     }
                     .contextMenu {
                         Button {
@@ -235,6 +246,15 @@ struct RouteEditorView: View {
                 if route.destinations.isEmpty {
                     Text("No destinations yet.").foregroundStyle(.secondary)
                 }
+                HStack {
+                    Button {
+                        draft = DestinationDraft()
+                    } label: {
+                        Label("Add Destination", systemImage: "plus")
+                    }
+                    Spacer()
+                }
+                .padding(.top, 10)
             }
 
             Section("Allow GET") {
@@ -257,16 +277,6 @@ struct RouteEditorView: View {
         }
         .formStyle(.grouped)
         .navigationTitle(route.name)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button {
-                    draft = DestinationDraft()
-                } label: {
-                    Label("Add Destination", systemImage: "plus")
-                }
-                .help("Add a destination")
-            }
-        }
         .sheet(item: $draft) { draft in
             DestinationSheet(store: store, routeID: route.id, draft: draft)
         }
