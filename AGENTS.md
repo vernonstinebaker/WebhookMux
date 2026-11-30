@@ -10,9 +10,10 @@ secrets held in the Keychain and a user-domain launchd agent. Primary use case i
 Uptime Monitor, but there is no Ping-specific code path.
 
 - Repo: `git@orangepi:vds/WebhookMux.git` (private, owner `vds`, Gitea on orangepi).
-- Work tree for this run: `~/work/WebhookMux`. `~/Programming/Swift` (EnvoyUltra) is
-  blocked for this OpenCode CLI and must not be used. Fleet conventions come from
-  `~/Programming/Swift/AGENTS.md` (read-only reference); this file takes precedence.
+- Work tree for this run: `~/Programming/Swift/WebhookMux` (EnvoyUltra), verified
+  readable and writable. `~/work/WebhookMux` is a leftover copy and is not used. Fleet
+  conventions come from `~/Programming/Swift/AGENTS.md` (read-only reference); this
+  file takes precedence.
 - Identifier family (one family, no exceptions): bundle id and Keychain service
   `local.vds.WebhookMux`; launchd label `local.vds.WebhookMux.listener`.
 - App Sandbox is **off**, like other personal fleet apps. No sudo, no root-owned
@@ -61,12 +62,13 @@ Without git, fall back to UTC date + `01`.
 
 ## Architecture map
 
-- `WebhookMuxApp.swift` — `@main`: `--listen` runs the headless listener, else SwiftUI.
-- `Sources/WebhookMux/Core/` — config models, atomic persistence, templates, aliases,
+- `WebhookMux/WebhookMuxApp.swift` — `@main`: `--listen` runs the headless listener,
+  else SwiftUI.
+- `WebhookMux/Core/` — config models, atomic persistence, templates, aliases,
   redacted delivery log, fan-out and retries.
-- `Sources/WebhookMux/Listener/` — `NWListener` HTTP server, route matching, parsing.
-- `Sources/WebhookMux/Agent/` — launchd plist template + `launchctl` wrappers.
-- `Sources/WebhookMux/UI/` — SwiftUI views and `@Observable MuxStore`.
+- `WebhookMux/Listener/` — `NWListener` HTTP server, route matching, parsing.
+- `WebhookMux/Agent/` — launchd plist template + `launchctl` wrappers.
+- `WebhookMux/UI/` — SwiftUI views and `@Observable MuxStore`.
 - Config: `~/Library/Application Support/WebhookMux/config.json` (see README §Config).
 - Ping expectations: `POST /ping` with `$MESSAGE`, `$NAME`, `$URL`, `$STATUS`;
   trigger “Alerting and back up”; destinations Pushover + Grok Bot (Grok disabled

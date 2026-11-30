@@ -1,10 +1,10 @@
 # WebhookMux — Implementation Plan
 
-> **Location note (2026-11-30, updated during implementation):** `~/Programming/Swift`
-> (EnvoyUltra) remains blocked for this OpenCode CLI, so **all work stays in
-> `~/work/WebhookMux`** for this run. No files are written under `~/Programming`.
-> Project conventions from `~/Programming/Swift/AGENTS.md` are followed but that tree
-> is not used as a working directory.
+> **Location note (2026-11-30, updated at start of Phase 1):** EnvoyUltra access was
+> re-verified (`READ_OK` and `WRITE_OK`) and **all work now happens in
+> `/Users/user/Programming/Swift/WebhookMux`**. `~/work/WebhookMux` is a leftover copy
+> and is not used. Project conventions from `~/Programming/Swift/AGENTS.md` remain a
+> read-only reference.
 
 **Review notes (approved 2026-11-30; binding for this implementation):**
 
@@ -38,12 +38,12 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `phase_complete` |
-| Active phase | Phase 1 — Xcode scaffold, versioning, icon |
-| Active task | Create JSON `.xcproj`, shared scheme, version phase, icon generator, about pane |
-| Last completed task | Phase 0 docs written; git repo initialized and pushed to Gitea |
-| WIP notes | Working tree is `~/work/WebhookMux`. No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 0: `tea login list` confirmed `orangepi` (no token printed); Xcode 27.3 / Swift 6.4.4 available; docs committed and `main` pushed. |
-| Blockers | `~/Programming/Swift` (EnvoyUltra) is unreadable/unwritable by OpenCode; work stays in `~/work/WebhookMux`. User performs all sudo; app requires none. |
+| Active phase | Phase 2 — Config & secrets |
+| Active task | Codable config models, atomic persistence, Keychain alias store, mockable provider |
+| Last completed task | Phase 1 — Xcode JSON scaffold, version phase, icon, `AppVersion` + About pane |
+| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
+| Last verification | Phase 1: `xcodebuild ... test` green (3 Swift Testing tests); built Info.plist `2026.11.30 (2026113002, b27e93b)`; `swift Scripts/make_icon.swift` reproducible. |
+| Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
 
@@ -117,13 +117,13 @@ Reuse none; build the small native app described here.
 Keep it small: **one Xcode target** (`WebhookMux`, macOS app) with a headless listener
 mode, plus one test target.
 
-- `Sources/WebhookMuxApp.swift` — custom `@main`: if arguments contain `--listen`,
+- `WebhookMux/WebhookMuxApp.swift` — custom `@main`: if arguments contain `--listen`,
   run the headless listener and exit; otherwise construct the SwiftUI `App`. No
   `NSApplication` setup on the listener path.
 - Launchd runs the *same* executable:
   `<app>/Contents/MacOS/WebhookMux --listen --config <Application Support config path>`.
   One binary, one Info.plist, one version stamp — no helper target to keep in sync.
-- Shared Swift modules inside the target (folders, not packages):
+- Shared Swift modules inside the target (folders under `WebhookMux/`, not packages):
   `Core/` (config models, templates, Keychain aliases, delivery log, fan-out),
   `Listener/` (HTTP server, route matching), `Agent/` (launchd plist + `launchctl`),
   `UI/` (SwiftUI views and `MuxStore`).
@@ -436,7 +436,7 @@ code → refactor for strict concurrency → build + test green → update this 
       `AGENTS.md` (§8) and `README.md` (incl. §6 Ping setup and the `?wait=true`
       warning); add `.gitignore`; `git init -b main`; create the private Gitea repo
       and push the initial docs commit.
-- [ ] **Phase 1 — Xcode scaffold, versioning, icon.** Create Xcode 27 JSON
+- [x] **Phase 1 — Xcode scaffold, versioning, icon.** Create Xcode 27 JSON
       `.xcproj`, shared scheme, `Inject Git Version` phase (§7), `AppVersion`,
       `Scripts/make_icon.swift` + `AppIcon.appiconset`, about pane with all three
       values. Verify build and version stamp; confirm no unconditional plist write.
@@ -471,3 +471,12 @@ code → refactor for strict concurrency → build + test green → update this 
   was created with default owner `vds` (same outcome), no `--init`. `git init -b main`,
   initial docs commit `2ed1439`, remote `git@orangepi:vds/WebhookMux.git`, pushed
   `main`. No sudo, no secrets, no Ping changes.
+- **c98 / Phase 1 (2026-11-30):** Re-verified EnvoyUltra access (`READ_OK`, `WRITE_OK`)
+  and moved the working tree to `/Users/user/Programming/Swift/WebhookMux`. Fixed the
+  invalid `last-upgrade` value (`2730` → `27.3`) that made Xcode reject `project.xcproj`,
+  added `test-host-target`/`BUNDLE_LOADER`/`TEST_HOST` so `@testable import` links, and
+  implemented `AppVersion` plus a minimal app shell, `ContentView` and `AboutView`.
+  `Scripts/make_icon.swift` (already fixed from `Data.appending`) regenerates the icon
+  byte-for-byte. `xcodebuild` build + test green (3 tests). Built Info.plist shows
+  `2026.11.30 (2026113002, b27e93b)`; no hardcoded versions. No secrets, no sudo, no
+  Ping changes, no launchd install.
