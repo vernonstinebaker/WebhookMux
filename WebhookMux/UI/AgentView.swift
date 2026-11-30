@@ -35,6 +35,20 @@ struct AgentView: View {
                 Button("Refresh Log") { store.refreshLog() }
             }
 
+            Section("Agent controls (dry-run only)") {
+                HStack {
+                    Button("Dry-run Install") { store.dryRunInstallAgent() }
+                    Button("Refresh Status") { store.refreshAgentStatus() }
+                }
+                Text(store.agentMessage).font(.caption)
+                ForEach(store.agentCommandPreview(), id: \.self) { command in
+                    Text(command).font(.system(size: 11, design: .monospaced))
+                }
+                Text("Preview only. This build does not install a permanent agent or bootstrap launchd.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
             Section("Status") {
                 Text(store.status).font(.caption)
             }

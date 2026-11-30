@@ -14,6 +14,12 @@ final class MuxStore {
     private let configStore: ConfigStore
     private let secrets: any SecretProviding
     private let log: DeliveryLog
+    private let agent = LaunchdAgent()
+
+    var agentStatus: AgentStatus = .notLoaded
+    var agentMessage: String = "No launchd job is installed or bootstrapped in this run."
+
+    var configFileURL: URL { configStore.fileURL }
 
     init(
         configURL: URL = ConfigStore.applicationSupportURL(),
@@ -105,6 +111,40 @@ final class MuxStore {
         } catch {
             status = "Could not delete secret: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: - Agent (dry-run only in this implementation run)
+
+    func refreshAgentStatus() {
+        agentStatus = agent.status()
+        agentMessage = "\(agentStatus.description). Read-only query; nothing was bootstrapped."
+    }
+
+    func dryRunInstallAgent() {
+        let directory = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("WebhookMuxDryRun-\(UUID().uuidString)", isDirectory: true)
+        let executable = Bundle.main.executableURL
+            ?? URL(fileURLWithPath: "/Applications/WebhookMux.app/Contents/MacOS/WebhookMux")
+        do {
+            let written = try agent.dryRunInstall(
+                executableURL: executable,
+                configURL: configFileURL,
+                logDirectory: configFileURL.deletingLastPathComponent(),
+                into: directory
+            )
+            agentMessage = "Dry-run plist: \(written.path). Not installed or bootstrapped."
+        } catch {
+            agentMessage = "Dry-run failed: \(error.localizedDescription)"
+        }
+    }
+
+    func agentCommandPreview() -> [String] {
+        let plist = agent.installDestinationURL()
+        return [
+            LaunchdAgent.bootstrapCommand(plistURL: plist).joined(separator: " "),
+            LaunchdAgent.bootoutCommand().joined(separator: " "),
+            LaunchdAgent.kickstartCommand().joined(separator: " "),
+        ]
     }
 
     // MARK: - Verification and log

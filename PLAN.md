@@ -38,11 +38,11 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `phase_complete` |
-| Active phase | Phase 5 — Agent & end-to-end |
-| Active task | Plist template, dry-run install, launchctl logic, `curl` proof against local sinks |
-| Last completed task | Phase 4 — `MuxStore` and Routes / Secrets / Agent / About panes |
+| Active phase | Phase 6 — Hardening & release |
+| Active task | Concurrency/redaction audit, docs polish, final build + test, final push |
+| Last completed task | Phase 5 — Launchd template + dry-run install, agent UI, `curl` end-to-end proof |
 | WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 4: `xcodebuild ... test` green (41 Swift Testing tests in 8 suites); store persistence and secret-isolation tests pass; About reads all three version values from Info.plist. |
+| Last verification | Phase 5: 45 tests in 9 suites green; real `--listen` binary bound 127.0.0.1:18800, `curl` form (`?wait=true`) and plain JSON POST both fanned out to two local sinks; redacted log had no token/URL/header; no launchd job and no plist in LaunchAgents. |
 | Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
@@ -447,7 +447,7 @@ code → refactor for strict concurrency → build + test green → update this 
       delivery log, `--listen` mode, integration tests with local sinks.
 - [x] **Phase 4 — Management UI.** `MuxStore` and four panes (§5); bind config,
       secrets, log, and agent controls; no hardcoded versions.
-- [ ] **Phase 5 — Agent & end-to-end.** Generate plist template plus a dry-run install
+- [x] **Phase 5 — Agent & end-to-end.** Generate plist template plus a dry-run install
       path under the repo/temp, implement start/stop/status logic and status UI; prove
       the listener with `curl` form + JSON against local test sinks. **No** permanent
       launchd bootstrap, **no** Ping webhook change, **no** live secrets. Real Ping
@@ -506,3 +506,17 @@ code → refactor for strict concurrency → build + test green → update this 
   panes. No hardcoded versions — About reads `Bundle.main`. 41 Swift Testing tests
   pass, including store persistence and "secret values never enter config.json".
   No live secrets, no launchd install, no Ping change.
+- **c98 / Phase 5 (2026-11-30):** Added `LaunchdAgent` with a resource plist template
+  (label `local.vds.WebhookMux.listener`, `--listen --config`, `RunAtLoad`, `KeepAlive`,
+  redacted stdout/stderr paths), XML-safe rendering, dry-run install to a caller-chosen
+  directory, user-domain `launchctl` command builders, read-only status parsing and
+  optional start/stop/restart methods (implemented, not invoked). Agent pane now shows
+  dry-run install, read-only status refresh and command previews only. Added `--log`
+  override to `--listen` so verification writes only under `/tmp`. Fixed a MainActor
+  deadlock (`Task.detached`) and an `NWListener` EINVAL (no `requiredLocalEndpoint`
+  together with `on:`). Proof: `curl -X POST /ping?wait=true` returned a 202 summary
+  with two delivered results; a plain JSON `POST /ping` returned 202 immediately; both
+  local sinks received the mapped form/JSON payloads with the expected headers; four
+  log entries were redacted (no token, URL or header). `launchctl print` found no service
+  and no plist exists in `~/Library/LaunchAgents`. 45 Swift Testing tests pass. No live
+  secrets, no sudo, no Ping webhook change, no permanent launchd install.

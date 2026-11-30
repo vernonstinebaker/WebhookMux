@@ -6,9 +6,13 @@ nonisolated enum ListenerMain {
         if let index = arguments.firstIndex(of: "--config"), arguments.count > index + 1 {
             configURL = URL(fileURLWithPath: arguments[index + 1])
         }
+        var logURL = DeliveryLog.applicationSupportURL()
+        if let index = arguments.firstIndex(of: "--log"), arguments.count > index + 1 {
+            logURL = URL(fileURLWithPath: arguments[index + 1])
+        }
         let store = ConfigStore(fileURL: configURL)
         let initial = (try? store.load()) ?? ConfigStore.sample()
-        let log = DeliveryLog(fileURL: DeliveryLog.applicationSupportURL())
+        let log = DeliveryLog(fileURL: logURL)
         let service = DeliveryService(
             sender: URLSessionSender(),
             secrets: KeychainSecrets(),
@@ -27,7 +31,9 @@ nonisolated enum ListenerMain {
                 "WebhookMux listener ready on \(initial.listen.host):\(boundPort)\n".utf8
             ))
             // Park until launchd stops the process.
-            await withCheckedContinuation { (_: CheckedContinuation<Never, Never>) in }
+            while true {
+                try? await Task.sleep(for: .seconds(3600))
+            }
         } catch {
             FileHandle.standardError.write(Data(
                 "WebhookMux listener failed: \(error)\n".utf8

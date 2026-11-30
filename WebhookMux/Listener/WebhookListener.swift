@@ -28,12 +28,6 @@ nonisolated final class WebhookListener: @unchecked Sendable {
 
     func start(host: String, requestedPort: UInt16) throws -> UInt16 {
         let parameters = NWParameters.tcp
-        if requestedPort != 0,
-           let port = NWEndpoint.Port(rawValue: requestedPort),
-           let address = ipAddress(for: host) {
-            parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: address, port: port)
-        }
-
         let nwListener: NWListener
         if requestedPort == 0 {
             nwListener = try NWListener(using: parameters)
@@ -41,7 +35,14 @@ nonisolated final class WebhookListener: @unchecked Sendable {
             guard let port = NWEndpoint.Port(rawValue: requestedPort) else {
                 throw ListenerError.invalidPort
             }
-            nwListener = try NWListener(using: parameters, on: port)
+            // Bind a literal loopback address by setting the local endpoint only;
+            // passing both requiredLocalEndpoint and `on:` is rejected with EINVAL.
+            if let address = ipAddress(for: host) {
+                parameters.requiredLocalEndpoint = NWEndpoint.hostPort(host: address, port: port)
+                nwListener = try NWListener(using: parameters)
+            } else {
+                nwListener = try NWListener(using: parameters, on: port)
+            }
         }
 
         let ready = DispatchSemaphore(value: 0)
