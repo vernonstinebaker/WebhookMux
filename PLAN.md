@@ -38,11 +38,11 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `phase_complete` |
-| Active phase | Phase 3 — Listener & fan-out |
-| Active task | `NWListener` HTTP server, route matching, parsing, templates, retries, redacted log |
-| Last completed task | Phase 2 — Codable config, atomic persistence, Keychain + mock secret providers |
+| Active phase | Phase 4 — Management UI |
+| Active task | `MuxStore` and Routes / Secrets / Agent / About panes, no hardcoded versions |
+| Last completed task | Phase 3 — Listener, parsing, templates, retries, redacted log, `--listen` mode |
 | WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 2: `xcodebuild ... test` green (13 Swift Testing tests); config round-trip, rejection and atomic-write tests pass; no live Keychain access in tests. |
+| Last verification | Phase 3: `xcodebuild ... test` green (38 Swift Testing tests in 7 suites), including real loopback listener + two local HTTP sinks, retry/backoff and log redaction. |
 | Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
@@ -171,7 +171,7 @@ atomically (temp file + rename) by the app.
           "url": "https://api.x.ai/v1/routines/webhook",
           "method": "POST",
           "contentType": "application/json",
-          "body": { "mode": "fields", "fields": {
+          "body": { "mode": "json", "fields": {
             "message": { "var": "MESSAGE" },
             "monitor": { "var": "NAME" },
             "url":     { "var": "URL" },
@@ -442,7 +442,7 @@ code → refactor for strict concurrency → build + test green → update this 
       values. Verify build and version stamp; confirm no unconditional plist write.
 - [x] **Phase 2 — Config & secrets.** Codable config models, atomic persistence,
       Keychain alias store, mockable secret provider, unit tests per §9.
-- [ ] **Phase 3 — Listener & fan-out.** `NWListener` HTTP server, route matching,
+- [x] **Phase 3 — Listener & fan-out.** `NWListener` HTTP server, route matching,
       body parsing, template resolution, concurrent fan-out, retries, redacted
       delivery log, `--listen` mode, integration tests with local sinks.
 - [ ] **Phase 4 — Management UI.** `MuxStore` and four panes (§5); bind config,
@@ -487,3 +487,14 @@ code → refactor for strict concurrency → build + test green → update this 
   in-memory mock). Added `ConfigTests` and `SecretProviderTests`; 13 Swift Testing
   tests pass, including secret-free sample config and rejected invalid configs. No
   live Keychain writes, no secrets, no sudo, no Ping changes.
+- **c98 / Phase 3 (2026-11-30):** Added `HTTPTypes` parser + exact route matching,
+  `BodyParsing` (form `+`/percent escapes, flat JSON keys, raw passthrough), `Templates`
+  (literal / `$VAR` / secret aliases with form and `JSONSerialization` JSON bodies),
+  `DeliveryLog` (200-entry redacted JSONL ring), `Fanout` (concurrent `URLSession`
+  delivery, retries on transport/429/5xx with 0.25s/1s capped backoff) and
+  `WebhookListener` (`NWListener`, immediate 202, test-only `?wait=true`, 404/405).
+  `WebhookMuxApp` dispatches `--listen` to `ListenerMain` without building a scene.
+  Corrected the sample Grok destination to `body.mode = json` so its JSON content type
+  matches its payload (docs updated too). 38 Swift Testing tests pass, including an
+  integration test using two real in-process local HTTP sinks with no live secrets.
+  No Ping cutover, no launchd install, no sudo.

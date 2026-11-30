@@ -82,7 +82,7 @@ nonisolated struct ConfigStore: Sendable {
                             url: "https://api.x.ai/v1/routines/webhook",
                             method: "POST",
                             contentType: "application/json",
-                            body: BodySpec(mode: .fields, fields: [
+                            body: BodySpec(mode: .json, fields: [
                                 "message": .variable("MESSAGE"),
                                 "monitor": .variable("NAME"),
                                 "url": .variable("URL"),

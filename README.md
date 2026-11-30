@@ -112,7 +112,7 @@ never written. Secrets are **never** stored here — only aliases.
           "url": "https://api.x.ai/v1/routines/webhook",
           "method": "POST",
           "contentType": "application/json",
-          "body": { "mode": "fields", "fields": {
+          "body": { "mode": "json", "fields": {
             "message": { "var": "MESSAGE" },
             "monitor": { "var": "NAME" },
             "url":     { "var": "URL" },
