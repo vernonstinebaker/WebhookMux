@@ -38,11 +38,11 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `phase_complete` |
-| Active phase | Phase 2 — Config & secrets |
-| Active task | Codable config models, atomic persistence, Keychain alias store, mockable provider |
-| Last completed task | Phase 1 — Xcode JSON scaffold, version phase, icon, `AppVersion` + About pane |
+| Active phase | Phase 3 — Listener & fan-out |
+| Active task | `NWListener` HTTP server, route matching, parsing, templates, retries, redacted log |
+| Last completed task | Phase 2 — Codable config, atomic persistence, Keychain + mock secret providers |
 | WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 1: `xcodebuild ... test` green (3 Swift Testing tests); built Info.plist `2026.11.30 (2026113002, b27e93b)`; `swift Scripts/make_icon.swift` reproducible. |
+| Last verification | Phase 2: `xcodebuild ... test` green (13 Swift Testing tests); config round-trip, rejection and atomic-write tests pass; no live Keychain access in tests. |
 | Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
@@ -440,7 +440,7 @@ code → refactor for strict concurrency → build + test green → update this 
       `.xcproj`, shared scheme, `Inject Git Version` phase (§7), `AppVersion`,
       `Scripts/make_icon.swift` + `AppIcon.appiconset`, about pane with all three
       values. Verify build and version stamp; confirm no unconditional plist write.
-- [ ] **Phase 2 — Config & secrets.** Codable config models, atomic persistence,
+- [x] **Phase 2 — Config & secrets.** Codable config models, atomic persistence,
       Keychain alias store, mockable secret provider, unit tests per §9.
 - [ ] **Phase 3 — Listener & fan-out.** `NWListener` HTTP server, route matching,
       body parsing, template resolution, concurrent fan-out, retries, redacted
@@ -480,3 +480,10 @@ code → refactor for strict concurrency → build + test green → update this 
   byte-for-byte. `xcodebuild` build + test green (3 tests). Built Info.plist shows
   `2026.11.30 (2026113002, b27e93b)`; no hardcoded versions. No secrets, no sudo, no
   Ping changes, no launchd install.
+- **c98 / Phase 2 (2026-11-30):** Added `ConfigModels.swift` (strict `ValueSpec`
+  decoding, `BodyMode`, `Destination`, `Route`, `MuxConfig`), `ConfigStore.swift`
+  (validation, sample config with Grok disabled, atomic temp-file + rename, no temp
+  leftovers) and `SecretProvider.swift` (Keychain service `local.vds.WebhookMux` plus
+  in-memory mock). Added `ConfigTests` and `SecretProviderTests`; 13 Swift Testing
+  tests pass, including secret-free sample config and rejected invalid configs. No
+  live Keychain writes, no secrets, no sudo, no Ping changes.
