@@ -107,14 +107,12 @@ nonisolated final class LocalHTTPSink: @unchecked Sendable {
 
         var config = ConfigStore.sample()
         config.routes[0].destinations[0].url = "http://127.0.0.1:\(pushoverSink.port)/pushover"
-        config.routes[0].destinations[1].url = "http://127.0.0.1:\(grokSink.port)/grok"
-        config.routes[0].destinations[1].enabled = true
+        config.routes[0].destinations[1].url = "http://127.0.0.1:\(grokSink.port)/alert"
         let fixedConfig = config
 
         let secrets = MockSecrets([
             SecretAlias.pushoverToken: "test-token",
             SecretAlias.pushoverUser: "test-user",
-            SecretAlias.grokBearer: "Bearer test-bearer",
         ])
         let logURL = directory.appendingPathComponent("deliveries.jsonl")
         let log = DeliveryLog(fileURL: logURL)
@@ -131,9 +129,7 @@ nonisolated final class LocalHTTPSink: @unchecked Sendable {
         var request = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/ping?wait=true")!)
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(
-            "MESSAGE=Disk%20low&NAME=Mac%20mini&URL=https%3A%2F%2Fexample.invalid&STATUS=down".utf8
-        )
+        request.httpBody = Data("message=Disk%20low".utf8)
         let (data, response) = try await URLSession.shared.data(for: request)
         #expect((response as? HTTPURLResponse)?.statusCode == 202)
 
@@ -149,19 +145,20 @@ nonisolated final class LocalHTTPSink: @unchecked Sendable {
 
         let pushoverBody = String(data: pushoverRequests[0].body, encoding: .utf8)
         #expect(pushoverBody?.contains("token=test-token") == true)
+        #expect(pushoverBody?.contains("user=test-user") == true)
         #expect(pushoverBody?.contains("message=Disk%20low") == true)
-        #expect(pushoverRequests[0].headers["x-webhookmux-route"] == "ping")
+        #expect(pushoverRequests[0].headers["authorization"] == nil)
 
-        let grokBody = try JSONSerialization.jsonObject(with: grokRequests[0].body) as? [String: String]
-        #expect(grokBody?["status"] == "down")
-        #expect(grokBody?["monitor"] == "Mac mini")
-        #expect(grokRequests[0].headers["authorization"] == "Bearer test-bearer")
+        let grokBody = String(data: grokRequests[0].body, encoding: .utf8)
+        #expect(grokBody == "message=Disk%20low")
+        #expect(grokRequests[0].headers["authorization"] == nil)
+        #expect(grokRequests[0].headers["content-type"]?.contains("application/x-www-form-urlencoded") == true)
 
         let entries = log.entries()
         #expect(entries.count == 2)
         let logText = try String(contentsOf: logURL, encoding: .utf8)
         #expect(!logText.contains("test-token"))
-        #expect(!logText.contains("test-bearer"))
+        #expect(!logText.contains("test-user"))
     }
 
     @Test func unknownPathAndMethodAreRejected() async throws {

@@ -17,7 +17,7 @@ import Testing
         #expect(decoded == config)
     }
 
-    @Test func sampleConfigShipsGrokDisabledWithAliasesOnly() throws {
+    @Test func sampleConfigMatchesLivePingCutover() throws {
         let config = ConfigStore.sample()
         let ping = try #require(config.routes.first { $0.name == "Ping" })
         #expect(ping.path == "/ping")
@@ -25,15 +25,24 @@ import Testing
 
         let pushover = try #require(ping.destinations.first { $0.name == "Pushover" })
         #expect(pushover.enabled == true)
+        #expect(pushover.body.mode == .fields)
         #expect(pushover.body.fields["token"]?.secretAlias == SecretAlias.pushoverToken)
+        #expect(pushover.body.fields["user"]?.secretAlias == SecretAlias.pushoverUser)
+        #expect(pushover.body.fields["message"] == .variable("message"))
+        #expect(pushover.headers.isEmpty)
 
         let grok = try #require(ping.destinations.first { $0.name == "Grok Bot" })
-        #expect(grok.enabled == false)
-        #expect(grok.headers["Authorization"]?.secretAlias == SecretAlias.grokBearer)
+        #expect(grok.enabled == true)
+        #expect(grok.url == "http://127.0.0.1:8793/alert")
+        #expect(grok.body.mode == .passthrough)
+        #expect(grok.body.fields.isEmpty)
+        #expect(grok.headers.isEmpty)
 
         let text = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
         #expect(!text.localizedCaseInsensitiveContains("bearer "))
-        #expect(text.contains(#""secret":"grok-bearer""#) || text.contains(#""secret" : "grok-bearer""#))
+        #expect(!text.contains("api.x.ai"))
+        #expect(!text.contains("grok-bearer"))
+        #expect(!text.contains("MESSAGE"))
     }
 
     @Test func valueSpecAcceptsExactlyOneKey() throws {

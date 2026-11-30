@@ -50,7 +50,8 @@ nonisolated struct ConfigStore: Sendable {
             .appendingPathComponent("config.json")
     }
 
-    /// Sample config: Pushover enabled, Grok Bot disabled until its alias is set.
+    /// Sample config matching the live Ping cutover: Pushover (fields, lowercase
+    /// `message`) and a local passthrough to the Grok Bot alert inbox.
     static func sample() -> MuxConfig {
         MuxConfig(
             listen: ListenConfig(host: "127.0.0.1", port: 8789, allowGET: false),
@@ -69,26 +70,19 @@ nonisolated struct ConfigStore: Sendable {
                             body: BodySpec(mode: .fields, fields: [
                                 "token": .secret(SecretAlias.pushoverToken),
                                 "user": .secret(SecretAlias.pushoverUser),
-                                "message": .variable("MESSAGE"),
-                                "title": .variable("NAME"),
-                                "url": .variable("URL"),
+                                "message": .variable("message"),
                             ]),
-                            headers: ["X-WebhookMux-Route": .literal("ping")],
+                            headers: [:],
                             retries: 2
                         ),
                         Destination(
                             name: "Grok Bot",
-                            enabled: false,
-                            url: "https://api.x.ai/v1/routines/webhook",
+                            enabled: true,
+                            url: "http://127.0.0.1:8793/alert",
                             method: "POST",
-                            contentType: "application/json",
-                            body: BodySpec(mode: .json, fields: [
-                                "message": .variable("MESSAGE"),
-                                "monitor": .variable("NAME"),
-                                "url": .variable("URL"),
-                                "status": .variable("STATUS"),
-                            ]),
-                            headers: ["Authorization": .secret(SecretAlias.grokBearer)],
+                            contentType: "application/x-www-form-urlencoded",
+                            body: BodySpec(mode: .passthrough, fields: [:]),
+                            headers: [:],
                             retries: 2
                         ),
                     ]

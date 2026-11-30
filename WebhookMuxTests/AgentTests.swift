@@ -40,6 +40,11 @@ import Testing
         defer { try? FileManager.default.removeItem(at: directory) }
         let target = directory.appendingPathComponent("dry-run", isDirectory: true)
         let agent = LaunchdAgent()
+        let liveURL = agent.installDestinationURL()
+        let liveExistsBefore = FileManager.default.fileExists(atPath: liveURL.path)
+        let liveAttrsBefore = try? FileManager.default.attributesOfItem(atPath: liveURL.path)
+        let liveDataBefore = liveExistsBefore ? try Data(contentsOf: liveURL) : nil
+
         let written = try agent.dryRunInstall(
             executableURL: URL(fileURLWithPath: "/tmp/WebhookMux"),
             configURL: URL(fileURLWithPath: "/tmp/config.json"),
@@ -47,8 +52,18 @@ import Testing
             into: target
         )
         #expect(written.lastPathComponent == LaunchdAgent.plistName)
+        #expect(written.path.hasPrefix(target.path))
+        #expect(written.path != liveURL.path)
         #expect(FileManager.default.fileExists(atPath: written.path))
-        #expect(!FileManager.default.fileExists(atPath: agent.installDestinationURL().path))
+
+        // The live LaunchAgents plist may already exist from the permanent
+        // listener install; dry-run must not create or modify it.
+        #expect(FileManager.default.fileExists(atPath: liveURL.path) == liveExistsBefore)
+        if liveExistsBefore {
+            let liveAttrsAfter = try FileManager.default.attributesOfItem(atPath: liveURL.path)
+            #expect(liveAttrsAfter[.modificationDate] as? Date == liveAttrsBefore?[.modificationDate] as? Date)
+            #expect(try Data(contentsOf: liveURL) == liveDataBefore)
+        }
     }
 
     @Test func commandBuildersUseUserDomain() {

@@ -6,21 +6,44 @@
 > and is not used. Project conventions from `~/Programming/Swift/AGENTS.md` remain a
 > read-only reference.
 
-**Review notes (approved 2026-11-30; binding for this implementation):**
+**Review notes (approved 2026-11-30; binding for the Phase 0–6 implementation run).**
+Those phases proved the listener with `curl` and local test sinks only. The
+constraints below are historical: no live Ping cutover, no permanent launchd
+install, and a sample Grok Bot destination left disabled pending secrets.
 
 1. Identifiers are one family: bundle id and Keychain service
    `local.vds.WebhookMux`, launchd label `local.vds.WebhookMux.listener`.
 2. App Sandbox stays **off**, like other personal fleet apps.
-3. The default/sample Ping route config includes a **Grok Bot destination, disabled**
-   until secrets are set.
+3. The original sample Ping route included a **Grok Bot destination, disabled**,
+   pointing at `api.x.ai`. That destination was later removed and must not be
+   revived as the intended setup.
 4. Ping must **not** use `?wait=true` — that query is for tests only. A real Ping
    alert uses plain `POST /ping`; waiting for fan-out would hold Ping's request open.
-5. Do **not** change Ping's real webhook, do not install the launchd agent into the
-   user's login session as a permanent cutover, and do not request or use live
-   Pushover/Grok secrets. Prove the listener with `curl` and local test sinks only.
-   Live Ping cutover is gated on the user at a later time.
+5. The implementation run itself did not change Ping's webhook, install a
+   permanent launchd agent, or use live secrets.
 6. After each phase, update this PLAN.md (Resume table, checkboxes, Progress Log) and
    make a focused git commit.
+
+**Current operations (as of 2026-11-30 evening Asia/Shanghai):**
+
+- The always-on model is a permanent user-domain launchd listener
+  (`local.vds.WebhookMux.listener`, `RunAtLoad` + `KeepAlive`). The SwiftUI GUI
+  does not listen.
+- Ping cutover is in place. Live webhook URL: `http://127.0.0.1:8789/ping` (POST),
+  never with `?wait=true`. Ping 3.0.0 sends `application/x-www-form-urlencoded`
+  with a lowercase `message` field only, and only on down/alerting (not recovery).
+- Sample and intended destinations: Pushover (enabled, fields, `{ "var": "message" }`,
+  token/user Keychain aliases) and Grok Bot (enabled, passthrough,
+  `POST http://127.0.0.1:8793/alert`, no headers, no field map). Do not put a
+  Cursor routine webhook secret or `grok-bearer` on the Mac.
+- Companion inbox: `local.vds.WebhookMux.alertinbox` on `127.0.0.1:8793`.
+  `wait-for-alert` drains the inbox to wake Grok Bot on demand.
+- Release installs are signed after the fact (see README). Copy with `ditto`.
+- After an external `config.json` edit, Reload in the GUI and do not Save first.
+  Do not implement the offered-and-declined file watcher, Routes→Services rename,
+  or a menu bar extra that replaces launchd.
+- Secrets stay in Keychain service `local.vds.WebhookMux`. Never put live secrets
+  in docs, samples, logs, chat, or git.
 
 **Name:** `WebhookMux` (PascalCase; repo `WebhookMux`, bundle id/Keychain service
 `local.vds.WebhookMux`, launchd label `local.vds.WebhookMux.listener`). “Mux” describes
@@ -38,12 +61,12 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `done` |
-| Active phase | None — Phases 0–6 complete |
-| Active task | None. Real Ping cutover and secrets remain user-gated. |
-| Last completed task | Phase 6 — Hardening audit, docs polish, final build + test + push |
-| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 5: 45 tests in 9 suites green; real `--listen` binary bound 127.0.0.1:18800, `curl` form (`?wait=true`) and plain JSON POST both fanned out to two local sinks; redacted log had no token/URL/header; no launchd job and no plist in LaunchAgents. |
-| Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
+| Active phase | None — Phases 0–6 complete; Ping cutover and launchd listener are in place |
+| Active task | None |
+| Last completed task | Docs updated to current operations; Send Test Event posts lowercase `message` |
+| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). `~/work/WebhookMux` is a leftover copy and is not used. Always-on launchd listener and alert-inbox are installed; do not unload them. Secrets stay in Keychain. |
+| Last verification | Real Ping downs on 2026-11-30 (Asia/Shanghai): delivery `9E93B5A3` at 18:10:08 (inbox 202 + Pushover 200) after the `MESSAGE` vs `message` case fix; delivery `83D85818` for `vm1.stinebaker.net` at 18:43:13 (Grok Bot 202, Pushover 200). |
+| Blockers | None at present. User performs all sudo; app requires none. Do not put live secrets in docs, git, or chat. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
 
@@ -55,10 +78,11 @@ A small, reusable, **Swift-only macOS app** that manages a local webhook listene
 fans one incoming HTTP request out to multiple destinations.
 
 Primary first use: **Ping Uptime Monitor** (Neat Software, bundle id
-`neat.software.Ping`) has a single webhook slot, currently used for Pushover. Ping
-POSTs once to `http://127.0.0.1:8789/ping`; the listener forwards the same event to
-**Pushover** and a **Grok Bot routine webhook**, with room for more URLs later. The
-design is generic: named routes, per-route destinations, no Ping-specific code paths.
+`neat.software.Ping`) has a single webhook slot. Ping POSTs once to
+`http://127.0.0.1:8789/ping`; the listener forwards the same event to **Pushover**
+and a **local Grok Bot wake endpoint** (`http://127.0.0.1:8793/alert`), with room
+for more URLs later. The design is generic: named routes, per-route destinations,
+no Ping-specific code paths.
 
 Why build it: the existing fan-out tools are real but wrong-shaped for a personal Mac
 utility (see §3). We want a native SwiftUI settings window, Keychain-backed secrets,
@@ -79,7 +103,8 @@ and a user-domain launchd agent — nothing hosted, nothing multi-tenant.
 - Per-destination method/content-type/body overrides, body templates, extra headers.
 - Header names and template structure in a local config file; **secret values only in
   the Keychain** (referenced by alias).
-- Ping template variables `$MESSAGE`, `$NAME`, `$URL`, `$STATUS`.
+- Incoming body variables are looked up case-sensitively. Live Ping 3.0.0 sends
+  a lowercase `message` field only (not `MESSAGE`/`NAME`/`URL`/`STATUS`).
 - Retries (bounded, with backoff), enable/disable per destination, short capped
   delivery log.
 - Fleet versioning (`Inject Git Version`), proper generated app icon, Swift Testing
@@ -158,28 +183,19 @@ atomically (temp file + rename) by the app.
           "body": { "mode": "fields", "fields": {
             "token":   { "secret": "pushover-token" },
             "user":    { "secret": "pushover-user" },
-            "message": { "var": "MESSAGE" },
-            "title":   { "var": "NAME" },
-            "url":     { "var": "URL" }
+            "message": { "var": "message" }
           } },
-          "headers": { "X-WebhookMux-Route": { "literal": "ping" } },
+          "headers": {},
           "retries": 2
         },
         {
           "name": "Grok Bot",
-          "enabled": false,
-          "url": "https://api.x.ai/v1/routines/webhook",
+          "enabled": true,
+          "url": "http://127.0.0.1:8793/alert",
           "method": "POST",
-          "contentType": "application/json",
-          "body": { "mode": "json", "fields": {
-            "message": { "var": "MESSAGE" },
-            "monitor": { "var": "NAME" },
-            "url":     { "var": "URL" },
-            "status":  { "var": "STATUS" }
-          } },
-          "headers": {
-            "Authorization": { "secret": "grok-bearer" }
-          },
+          "contentType": "application/x-www-form-urlencoded",
+          "body": { "mode": "passthrough", "fields": {} },
+          "headers": {},
           "retries": 2
         }
       ]
@@ -188,19 +204,24 @@ atomically (temp file + rename) by the app.
 }
 ```
 
-The Grok destination ships **disabled** and must stay disabled until the user sets
-its secret alias; enabling it without a secret is a no-op with a redacted log entry.
+The intended Grok Bot destination is an enabled **passthrough** to the local
+alert inbox at `http://127.0.0.1:8793/alert` (0 fields / 0 headers still delivers
+the full incoming message). The old disabled `api.x.ai` destination was removed
+and must not be revived as the intended setup. Do not put a Cursor routine
+webhook secret or `grok-bearer` on the Mac.
 
 - Values in `fields`/`headers` are one of: `{ "literal": "..." }`,
-  `{ "var": "NAME" }` (from the incoming form/JSON keys), or
-  `{ "secret": "alias" }` (Keychain lookup at send time).
-- `body.mode`: `passthrough` (forward raw inbound bytes + content-type + method),
+  `{ "var": "message" }` (from the incoming form/JSON keys; lookup is
+  case-sensitive and missing vars become empty), or `{ "secret": "alias" }`
+  (Keychain lookup at send time). `Destination.id` is the destination name;
+  two destinations cannot share a name.
+- `body.mode`: `passthrough` (forward raw inbound bytes + content-type),
   `fields` (form-urlencoded), or `json` (build a JSON object with `JSONSerialization`
   so `$VAR` values are correctly escaped — **never** raw string interpolation into
   JSON).
-- Keychain service `local.vds.WebhookMux`, account = alias. Define aliases:
-  `pushover-token`, `pushover-user`, `grok-bearer`. The app has an alias manager pane
-  (add/replace/delete) that never displays a saved value again.
+- Keychain service `local.vds.WebhookMux`, account = alias. The live Ping route
+  uses aliases such as `pushover-token` and `pushover-user`. The app has an alias
+  manager pane (add/replace/delete) that never displays a saved value again.
 
 ### 4.3 Listener behaviour
 
@@ -216,7 +237,11 @@ its secret alias; enabling it without a secret is a no-op with a redacted log en
 - Each destination: honour `enabled`, build request (template resolution + Keychain
   lookup), send with `URLSession`, retry 2 times by default on transport error, 429
   or 5xx with 0.25s/1s backoff; do not retry other 4xx. Cap total time per attempt.
-- Re-read config on each request, so UI edits apply without a restart. App writes are
+- The listener re-reads config from disk on each request, so UI edits that have
+  been saved apply without a restart. The SwiftUI GUI holds config in memory and
+  only refreshes on launch or Reload. After an external edit of `config.json`,
+  Reload in the GUI and do not Save first, or the stale in-memory list can
+  overwrite disk. A file watcher was offered and not built. App writes are
   atomic; invalid config is rejected by the UI and never written.
 - Append one redacted entry per attempt to a capped JSONL ring (last 200) in
   Application Support: timestamp, route, destination, HTTP status, duration, attempts,
@@ -234,9 +259,16 @@ its secret alias; enabling it without a secret is a no-op with a redacted log en
 - The app never writes outside the user's home and never escalates privileges.
 - **App Sandbox is OFF** (`ENABLE_APP_SANDBOX = NO`), like other personal fleet apps;
   the listener binds loopback and Keychain access is via the app's own service.
-- The plist is a **template** only in this implementation run. The app supports
-  install/start/stop later, but this run does **not** bootstrap a permanent agent
-  into the user's login session and does not touch Ping's configured webhook.
+- The app still ships a plist template and Agent-pane dry-run/status controls.
+  Operationally, the always-on model is a **permanent** user-domain launchd
+  listener already installed at
+  `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist`, with
+  `RunAtLoad` and `KeepAlive` true, running
+  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`.
+  The SwiftUI GUI does not listen; Send Test Event fails with connection refused
+  if only the GUI is open. An optional menu bar extra was deferred and must not
+  replace launchd. Do not boot out, unload, or uninstall the listener or the
+  companion `local.vds.WebhookMux.alertinbox` login item unless the user asks.
 
 ---
 
@@ -248,7 +280,12 @@ its secret alias; enabling it without a secret is a no-op with a redacted log en
    name, listen path, allowed methods, "allow GET" toggle, and a destination table
    (name, enabled, URL, method, content type, retries) with add/remove/reorder.
    Detail sheet for body mode and fields/headers (literal / `$VAR` / secret alias).
-   A “Send test event” button posts a sample payload to the route for verification.
+   The destination row leading icon toggles Enabled (`onIconTap`); the
+   DestinationEditor Enabled switch still works. After an external config edit,
+   use Reload and do not Save first. A “Send test event” button posts a
+   Ping-shaped form body (`message=Test%20event`) to the launchd listener with
+   `?wait=true` (test only). That post fails with connection refused if only the
+   GUI is open.
 2. **Secrets** — alias list with “Set/Replace/Delete”; values are written straight to
    the Keychain, masked in the UI, never in config or logs.
 3. **Agent** — host/port, install/start/stop/restart controls, live status, log file
@@ -264,24 +301,46 @@ Keychain aliases, agent control, and the delivery log. `SWIFT_DEFAULT_ACTOR_ISOL
 
 ## 6. Ping setup (document in README)
 
-In Ping (Neat Software), open the monitor's webhook/notification setting and set:
+Ping Uptime Monitor 3.0.0 (`neat.software.Ping`) has a single webhook slot. In
+Ping's UI, paste:
 
 - URL: `http://127.0.0.1:8789/ping`
 - Method: `POST`
-- Trigger: **“Alerting and back up”** — i.e. only on status change/outage/backup.
-  **Do not** choose “every response”, which would flood the log and Pushover.
-- **Never append `?wait=true` to the Ping URL.** That query is a test-only hook that
-  blocks the response until all deliveries finish; Ping's real webhook stays a plain
-  `POST /ping` and is not modified by this implementation run.
-- Ping substitutes its variables into the request: `$MESSAGE`, `$NAME`, `$URL`,
-  `$STATUS`. Our route maps them into Pushover fields (`message`, `title`, `url`) and
-  into a Grok Bot JSON body, where `$STATUS` can be included as a string field.
 
-Example Grok destination: `POST` the routine webhook URL, content type
-`application/json`, header `Authorization: Bearer {{secret:grok-bearer}}`, JSON body
-built from `{"message":"$MESSAGE","monitor":"$NAME","url":"$URL","status":"$STATUS"}`
-with proper JSON escaping. The alias name/path can be reused for other monitors; add
-routes like `/uptime-kuma`, `/script` without changing code.
+**Never append `?wait=true` to the Ping URL.** That query is a test-only hook that
+blocks the response until all deliveries finish. Grok Bot cannot write Ping's
+settings because TCC blocks the container; the user pastes the URL in Ping's UI.
+
+Live payloads are `application/x-www-form-urlencoded` with a lowercase `message`
+field only (not `MESSAGE`/`NAME`/`URL`/`STATUS`). `resolveValue` is case-sensitive,
+so a `{ "var": "MESSAGE" }` mapping yields an empty Pushover body (HTTP 400).
+Ping fires webhooks only on down/alerting, not on recovery.
+
+Current Ping route destinations (secret values stay in Keychain, never in docs):
+
+1. **Pushover** — enabled, fields mode, `message` mapped from lowercase `message`,
+   token/user from Keychain aliases, `POST https://api.pushover.net/1/messages.json`.
+2. **Grok Bot** — enabled, passthrough, `POST http://127.0.0.1:8793/alert`, no
+   headers, no field map. This is the renamed former "Local wake". The old
+   disabled `api.x.ai` "Grok Bot" destination was removed and must not be revived
+   as the intended setup.
+
+Companion inbox: native Swift binary (not Python)
+`~/harness-tasks/bin/webhookmux-alert-inbox`, launchd
+`local.vds.WebhookMux.alertinbox`, `GET http://127.0.0.1:8793/health`,
+`POST /alert` writes `{receivedAt, contentType, body}` under
+`~/Library/Application Support/WebhookMux/alerts/inbox`.
+`wait-for-alert` drains inbox to processed and exits so Grok Bot can wake on
+demand with no polling. Do not put a Cursor routine webhook secret or
+`grok-bearer` on the Mac.
+
+Cutover was verified with a real Ping down: delivery `9E93B5A3` at 2026-11-30
+18:10:08 Asia/Shanghai, inbox 202 + Pushover 200, after fixing the `MESSAGE` vs
+`message` case bug. A later live down for `vm1.stinebaker.net` (`83D85818` at
+18:43:13 Asia/Shanghai) also delivered (Grok Bot 202, Pushover 200).
+
+The route name/path can be reused for other monitors; add routes like
+`/uptime-kuma`, `/script` without changing code.
 
 ---
 
@@ -335,7 +394,8 @@ New `AGENTS.md` at project root should contain:
 - Swift-only, latest Swift, Swift Testing over XCTest; no Python.
 - Security rules: secrets in Keychain only, aliases in config, never print/log/token
   values, redact delivery log, loopback bind by default, no sudo anywhere.
-- Architecture map (§4), config schema location (§4.2), Ping route expectations (§6).
+- Architecture map (§4), config schema location (§4.2), current Ping cutover and
+  local Grok wake setup (§6), signing and launchd rules.
 - Build/test commands, icon regeneration command, and “update PLAN.md per phase” rule.
 
 ---
@@ -388,9 +448,9 @@ Acceptance checks:
    to both enabled destinations and two redacted log entries.
 5. Disabling a destination stops only that delivery; enabling it resumes.
 6. Secrets never appear in `config.json`, the delivery log, stdout/stderr, or git.
-7. *(Gated on user, later)* A real Ping alert (“Alerting and back up”) produces the
-   expected Pushover + Grok events after the user supplies secrets and cuts over.
-   This run proves only local `curl` + test-sink deliveries.
+7. A real Ping down produces Pushover 200 and Grok Bot inbox 202, as verified on
+   2026-11-30 (deliveries `9E93B5A3` and `83D85818`). Send Test Event must use
+   lowercase `message` so the live field map is not empty.
 
 ---
 
@@ -531,3 +591,13 @@ code → refactor for strict concurrency → build + test green → update this 
   README (dry-run agent wording, `--log` note) and PLAN (historical Phase 0 work tree).
   Final `xcodebuild` build + test green. Git `main` pushed. No live secrets, no sudo, no
   launchd bootstrap, no Ping webhook change. Real Ping cutover is gated on the user.
+- **Follow-up (2026-11-30 evening Asia/Shanghai):** Documented the completed Ping
+  cutover and permanent launchd listener. Updated `PLAN.md`, `README.md`,
+  `AGENTS.md`, and `ConfigStore.sample()` so the intended destinations are
+  Pushover (fields, lowercase `message`) and local Grok Bot passthrough to
+  `http://127.0.0.1:8793/alert`. The old disabled `api.x.ai` sample destination
+  is gone. Fixed `MuxStore.sendTestEvent` to post lowercase `message` (uppercase
+  `MESSAGE` produced an empty Pushover body / HTTP 400 against the live map).
+  Tests updated, including a case-sensitive `resolveValue` check. No live
+  `config.json` or Keychain edits; listener and alert-inbox login items left
+  running.

@@ -207,7 +207,8 @@ nonisolated final class DelayRecorder: @unchecked Sendable {
         let (_, log) = try tempLog()
         let sender = MockSender()
         let service = DeliveryService(sender: sender, secrets: MockSecrets(), log: log, sleep: { _ in })
-        let config = ConfigStore.sample()
+        var config = ConfigStore.sample()
+        config.routes[0].destinations[1].enabled = false
 
         let results = await fanOut(
             route: config.routes[0],
