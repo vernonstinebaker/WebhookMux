@@ -1,0 +1,30 @@
+# Xcode user state
+xcuserdata/
+*.xcuserstate
+*.xccheckout
+*.xcscmblueprint
+
+# Build products / derived data
+build/
+DerivedData/
+*.build/
+.build/
+.swiftpm/
+Packages/
+Carthage/
+*.xcarchive
+*.dSYM/
+*.ipa
+*.app/
+
+# Tooling / OS noise
+.DS_Store
+*.swp
+*.log
+.idea/
+.vscode/
+
+# Secrets must never be committed
+*.secrets
+secrets.*
+.env

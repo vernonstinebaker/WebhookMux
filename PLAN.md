@@ -1,0 +1,465 @@
+# WebhookMux — Implementation Plan
+
+> **Location note (2026-11-30, updated during implementation):** `~/Programming/Swift`
+> (EnvoyUltra) remains blocked for this OpenCode CLI, so **all work stays in
+> `~/work/WebhookMux`** for this run. No files are written under `~/Programming`.
+> Project conventions from `~/Programming/Swift/AGENTS.md` are followed but that tree
+> is not used as a working directory.
+
+**Review notes (approved 2026-11-30; binding for this implementation):**
+
+1. Identifiers are one family: bundle id and Keychain service
+   `local.vds.WebhookMux`, launchd label `local.vds.WebhookMux.listener`.
+2. App Sandbox stays **off**, like other personal fleet apps.
+3. The default/sample Ping route config includes a **Grok Bot destination, disabled**
+   until secrets are set.
+4. Ping must **not** use `?wait=true` — that query is for tests only. A real Ping
+   alert uses plain `POST /ping`; waiting for fan-out would hold Ping's request open.
+5. Do **not** change Ping's real webhook, do not install the launchd agent into the
+   user's login session as a permanent cutover, and do not request or use live
+   Pushover/Grok secrets. Prove the listener with `curl` and local test sinks only.
+   Live Ping cutover is gated on the user at a later time.
+6. After each phase, update this PLAN.md (Resume table, checkboxes, Progress Log) and
+   make a focused git commit.
+
+**Name:** `WebhookMux` (PascalCase; repo `WebhookMux`, bundle id/Keychain service
+`local.vds.WebhookMux`, launchd label `local.vds.WebhookMux.listener`). “Mux” describes
+one inbound webhook fanned out to many destinations; it is deliberately distinct from
+the Go tool `hookmux`.
+
+**This file is the single source of truth for planning and progress.**
+
+---
+
+## Resume here — read this first
+
+Update this table **before starting a phase** and **again when finishing it**.
+
+| Field | Value |
+|-------|-------|
+| Status | `phase_complete` |
+| Active phase | Phase 1 — Xcode scaffold, versioning, icon |
+| Active task | Create JSON `.xcproj`, shared scheme, version phase, icon generator, about pane |
+| Last completed task | Phase 0 docs written; git repo initialized and pushed to Gitea |
+| WIP notes | Working tree is `~/work/WebhookMux`. No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
+| Last verification | Phase 0: `tea login list` confirmed `orangepi` (no token printed); Xcode 27.3 / Swift 6.4.4 available; docs committed and `main` pushed. |
+| Blockers | `~/Programming/Swift` (EnvoyUltra) is unreadable/unwritable by OpenCode; work stays in `~/work/WebhookMux`. User performs all sudo; app requires none. |
+
+**Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
+
+---
+
+## 1. Goal
+
+A small, reusable, **Swift-only macOS app** that manages a local webhook listener and
+fans one incoming HTTP request out to multiple destinations.
+
+Primary first use: **Ping Uptime Monitor** (Neat Software, bundle id
+`neat.software.Ping`) has a single webhook slot, currently used for Pushover. Ping
+POSTs once to `http://127.0.0.1:8789/ping`; the listener forwards the same event to
+**Pushover** and a **Grok Bot routine webhook**, with room for more URLs later. The
+design is generic: named routes, per-route destinations, no Ping-specific code paths.
+
+Why build it: the existing fan-out tools are real but wrong-shaped for a personal Mac
+utility (see §3). We want a native SwiftUI settings window, Keychain-backed secrets,
+and a user-domain launchd agent — nothing hosted, nothing multi-tenant.
+
+---
+
+## 2. Scope / out of scope
+
+**In scope**
+
+- macOS SwiftUI management app (single window, sidebar).
+- Local HTTP listener as a **user-domain launchd agent**; no sudo, no passwordless sudo.
+- Multiple **named routes** (listen paths), each with its own enabled/disabled
+  destination list; not a single global fan-out.
+- Incoming `POST` (optionally `GET` per route) with
+  `application/x-www-form-urlencoded` and JSON bodies.
+- Per-destination method/content-type/body overrides, body templates, extra headers.
+- Header names and template structure in a local config file; **secret values only in
+  the Keychain** (referenced by alias).
+- Ping template variables `$MESSAGE`, `$NAME`, `$URL`, `$STATUS`.
+- Retries (bounded, with backoff), enable/disable per destination, short capped
+  delivery log.
+- Fleet versioning (`Inject Git Version`), proper generated app icon, Swift Testing
+  unit/integration tests, private Gitea repo documented for later creation.
+
+**Out of scope**
+
+- No hosted cloud service, no accounts/login, no multi-tenant gateway, no billing.
+- No web-based admin console, no remote management, no database.
+- No arbitrary user-authored JavaScript/templating language; only the small `$VAR` /
+  `{{secret:alias}}` syntax below.
+- No native Ping integration; Ping just speaks HTTP to us.
+- No sudo, no system-domain launchd daemon, no root-owned files.
+- No Python anywhere (icon generator is Swift; build phase is shell + `PlistBuddy`).
+
+---
+
+## 3. Why not reuse (brief)
+
+- **WebhookX** (`webhookx-io/webhookx`) — capable webhook gateway with Admin API and
+  brew formula, but a service to operate, far heavier than a personal Mac app.
+- **hookmux** (`greboid/hookmux`) — Go + YAML multiplexer; no SwiftUI, no Keychain,
+  no native agent management.
+- **hikyaku** — YAML relay with an AI router; much more surface than needed.
+- **WebhookHQ / hooksnode** — hosted/self-hosted inspector and delivery products.
+
+Reuse none; build the small native app described here.
+
+---
+
+## 4. Architecture
+
+### 4.1 Targets and process model
+
+Keep it small: **one Xcode target** (`WebhookMux`, macOS app) with a headless listener
+mode, plus one test target.
+
+- `Sources/WebhookMuxApp.swift` — custom `@main`: if arguments contain `--listen`,
+  run the headless listener and exit; otherwise construct the SwiftUI `App`. No
+  `NSApplication` setup on the listener path.
+- Launchd runs the *same* executable:
+  `<app>/Contents/MacOS/WebhookMux --listen --config <Application Support config path>`.
+  One binary, one Info.plist, one version stamp — no helper target to keep in sync.
+- Shared Swift modules inside the target (folders, not packages):
+  `Core/` (config models, templates, Keychain aliases, delivery log, fan-out),
+  `Listener/` (HTTP server, route matching), `Agent/` (launchd plist + `launchctl`),
+  `UI/` (SwiftUI views and `MuxStore`).
+
+Stack: latest Swift toolchain (Swift 6 language mode, strict concurrency), Foundation
+`URLSession` for outbound requests, Apple `Network.framework` (`NWListener`) or
+`Network.framework`-backed minimal HTTP parsing for the inbound listener — choose
+`NWListener` to avoid third-party dependencies. No SwiftNIO, no Vapor. If HTTP parsing
+by hand proves fragile, a single small Swift package dependency is acceptable, but
+prefer standard-library-only first.
+
+### 4.2 Configuration (no secrets on disk)
+
+Local JSON file at `~/Library/Application Support/WebhookMux/config.json`, written
+atomically (temp file + rename) by the app.
+
+```json
+{
+  "listen": { "host": "127.0.0.1", "port": 8789, "allowGET": false },
+  "routes": [
+    {
+      "name": "Ping",
+      "path": "/ping",
+      "methods": ["POST"],
+      "destinations": [
+        {
+          "name": "Pushover",
+          "enabled": true,
+          "url": "https://api.pushover.net/1/messages.json",
+          "method": "POST",
+          "contentType": "application/x-www-form-urlencoded",
+          "body": { "mode": "fields", "fields": {
+            "token":   { "secret": "pushover-token" },
+            "user":    { "secret": "pushover-user" },
+            "message": { "var": "MESSAGE" },
+            "title":   { "var": "NAME" },
+            "url":     { "var": "URL" }
+          } },
+          "headers": { "X-WebhookMux-Route": { "literal": "ping" } },
+          "retries": 2
+        },
+        {
+          "name": "Grok Bot",
+          "enabled": false,
+          "url": "https://api.x.ai/v1/routines/webhook",
+          "method": "POST",
+          "contentType": "application/json",
+          "body": { "mode": "fields", "fields": {
+            "message": { "var": "MESSAGE" },
+            "monitor": { "var": "NAME" },
+            "url":     { "var": "URL" },
+            "status":  { "var": "STATUS" }
+          } },
+          "headers": {
+            "Authorization": { "secret": "grok-bearer" }
+          },
+          "retries": 2
+        }
+      ]
+    }
+  ]
+}
+```
+
+The Grok destination ships **disabled** and must stay disabled until the user sets
+its secret alias; enabling it without a secret is a no-op with a redacted log entry.
+
+- Values in `fields`/`headers` are one of: `{ "literal": "..." }`,
+  `{ "var": "NAME" }` (from the incoming form/JSON keys), or
+  `{ "secret": "alias" }` (Keychain lookup at send time).
+- `body.mode`: `passthrough` (forward raw inbound bytes + content-type + method),
+  `fields` (form-urlencoded), or `json` (build a JSON object with `JSONSerialization`
+  so `$VAR` values are correctly escaped — **never** raw string interpolation into
+  JSON).
+- Keychain service `local.vds.WebhookMux`, account = alias. Define aliases:
+  `pushover-token`, `pushover-user`, `grok-bearer`. The app has an alias manager pane
+  (add/replace/delete) that never displays a saved value again.
+
+### 4.3 Listener behaviour
+
+- Bind `127.0.0.1:8789` by default (configurable); refuse non-loopback binding unless
+  the user explicitly edits the host (document Tailscale use as opt-in).
+- Route match by exact path (`/ping`); unknown path → 404. Method not allowed → 405.
+- Parse body by content type: form-urlencoded → key/values; JSON → flat top-level
+  keys; preserve raw bytes for passthrough.
+- On receipt: respond **202 Accepted with a delivery ID** immediately, then fan out
+  concurrently in a `TaskGroup`. For tests/verification only, `?wait=true` makes the
+  listener wait for all destinations and return a JSON summary. **Ping must never use
+  `?wait=true`** (see §6); the real Ping webhook is a plain `POST /ping`.
+- Each destination: honour `enabled`, build request (template resolution + Keychain
+  lookup), send with `URLSession`, retry 2 times by default on transport error, 429
+  or 5xx with 0.25s/1s backoff; do not retry other 4xx. Cap total time per attempt.
+- Re-read config on each request, so UI edits apply without a restart. App writes are
+  atomic; invalid config is rejected by the UI and never written.
+- Append one redacted entry per attempt to a capped JSONL ring (last 200) in
+  Application Support: timestamp, route, destination, HTTP status, duration, attempts,
+  error class. **No URLs with secrets, no headers, no bodies in logs.**
+
+### 4.4 Launchd agent
+
+- Template plist resource in the app: `Resources/launchd/local.vds.WebhookMux.listener.plist`
+  (label `local.vds.WebhookMux.listener`, `ProgramArguments` as in §4.1, `RunAtLoad`,
+  `KeepAlive`, stdout/stderr to a redacted log file in Application Support).
+- App can Install (write `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist`, no
+  sudo), Start (`launchctl bootstrap gui/$UID <plist>`), Stop
+  (`launchctl bootout gui/$UID/<label>`), Restart (`kickstart -k`), and show status
+  (`launchctl print gui/$UID/<label>` → pid / last exit status).
+- The app never writes outside the user's home and never escalates privileges.
+- **App Sandbox is OFF** (`ENABLE_APP_SANDBOX = NO`), like other personal fleet apps;
+  the listener binds loopback and Keychain access is via the app's own service.
+- The plist is a **template** only in this implementation run. The app supports
+  install/start/stop later, but this run does **not** bootstrap a permanent agent
+  into the user's login session and does not touch Ping's configured webhook.
+
+---
+
+## 5. UI
+
+`NavigationSplitView` macOS window, four sections:
+
+1. **Routes** — list of named routes with path + enabled destination count. Editor:
+   name, listen path, allowed methods, "allow GET" toggle, and a destination table
+   (name, enabled, URL, method, content type, retries) with add/remove/reorder.
+   Detail sheet for body mode and fields/headers (literal / `$VAR` / secret alias).
+   A “Send test event” button posts a sample payload to the route for verification.
+2. **Secrets** — alias list with “Set/Replace/Delete”; values are written straight to
+   the Keychain, masked in the UI, never in config or logs.
+3. **Agent** — host/port, install/start/stop/restart controls, live status, log file
+   location, tail of the delivery log with filter by route/destination.
+4. **About** — app name, one-line description, and all three version values from
+   `Bundle.main` (see §7), formatted `2026.11.30 (2026113001, a1b2c3d)`.
+
+`MuxStore`: a single `@Observable`, `@MainActor` model owning config load/save,
+Keychain aliases, agent control, and the delivery log. `SWIFT_DEFAULT_ACTOR_ISOLATION
+= MainActor` project-wide; listener-side network work lives in `nonisolated` types.
+
+---
+
+## 6. Ping setup (document in README)
+
+In Ping (Neat Software), open the monitor's webhook/notification setting and set:
+
+- URL: `http://127.0.0.1:8789/ping`
+- Method: `POST`
+- Trigger: **“Alerting and back up”** — i.e. only on status change/outage/backup.
+  **Do not** choose “every response”, which would flood the log and Pushover.
+- **Never append `?wait=true` to the Ping URL.** That query is a test-only hook that
+  blocks the response until all deliveries finish; Ping's real webhook stays a plain
+  `POST /ping` and is not modified by this implementation run.
+- Ping substitutes its variables into the request: `$MESSAGE`, `$NAME`, `$URL`,
+  `$STATUS`. Our route maps them into Pushover fields (`message`, `title`, `url`) and
+  into a Grok Bot JSON body, where `$STATUS` can be included as a string field.
+
+Example Grok destination: `POST` the routine webhook URL, content type
+`application/json`, header `Authorization: Bearer {{secret:grok-bearer}}`, JSON body
+built from `{"message":"$MESSAGE","monitor":"$NAME","url":"$URL","status":"$STATUS"}`
+with proper JSON escaping. The alias name/path can be reused for other monitors; add
+routes like `/uptime-kuma`, `/script` without changing code.
+
+---
+
+## 7. Xcode project, versioning, icon
+
+**Project format:** `WebhookMux.xcodeproj` uses the **Xcode 27 JSON format**
+(`project.xcproj`, not `project.pbxproj`). `project.xcproj` is the source of truth:
+edit JSON directly, then run `xcprojformatter --update WebhookMux.xcodeproj`. Prefer
+the `xcodeproj` CLI for settings/targets. XcodeGen is retired fleet-wide. Shared scheme
+in `xcshareddata/xcschemes/WebhookMux.xcscheme`; never commit `xcuserdata/`.
+
+**Versioning (mandatory):** add an `Inject Git Version` build phase that writes the
+built Info.plist **only when a value changed**:
+
+- `CFBundleShortVersionString` = HEAD commit date as `YYYY.M.D`, no leading zeros
+  (`2026.11.30`, `2026.1.5`).
+- `CFBundleVersion` = `YYYYMMDDNN`: zero-padded date + two-digit count of commits on
+  that date up to and including HEAD (`2026113001`).
+- `GitCommit` (custom key) = short hash.
+
+Shell phase (no Python) using `git`, `date`, `/usr/libexec/PlistBuddy`; target
+`${INFOPLIST_PATH}` (macOS → `.../Contents/Info.plist`). Declare the built Info.plist
+as `input-paths` and a stamp file as `output-paths`, otherwise Xcode may schedule the
+phase before `ProcessInfoPlistFile` and the seeds win. **Write only on change**: an
+unconditional PlistBuddy Set invalidates the incremental CodeSign seal and launchd
+then refuses to spawn the agent (errno 163). Without git, fall back to UTC date +
+`01`. `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` are seeds only. About pane reads
+these strings from the bundle; no hardcoded versions. Reference implementation:
+`~/Programming/Swift/llmserverplus`.
+
+**Icon:** `Scripts/make_icon.swift` (Swift + AppKit/CoreGraphics, no Python) renders
+a simple, distinctive **fan-out glyph**: a bright stem entering from the lower-left
+that splits into three branches ending in round nodes/coloured dots on a dark rounded
+square background. Not an SF Symbols screenshot. The script writes every required
+`AppIcon.appiconset` PNG (16/32/128/256/512, @1x/@2x as Xcode 27 expects) plus
+`Contents.json`. Check the icon into `Assets.xcassets/AppIcon.appiconset`; rerun
+`swift Scripts/make_icon.swift` after any style change.
+
+---
+
+## 8. AGENTS.md (user-facing, written in Phase 0)
+
+New `AGENTS.md` at project root should contain:
+
+- Purpose and repo (`git@orangepi:vds/WebhookMux.git`), follows the conventions in
+  `~/Programming/Swift/AGENTS.md` (read-only reference); this project file takes
+  precedence.
+- Xcode 27 JSON `.xcproj` source-of-truth rule + `xcprojformatter --update`.
+- Fleet versioning rule and the “write only when changed / input+output paths /
+  errno 163” warning, plus “no hardcoded versions in UI”.
+- Swift-only, latest Swift, Swift Testing over XCTest; no Python.
+- Security rules: secrets in Keychain only, aliases in config, never print/log/token
+  values, redact delivery log, loopback bind by default, no sudo anywhere.
+- Architecture map (§4), config schema location (§4.2), Ping route expectations (§6).
+- Build/test commands, icon regeneration command, and “update PLAN.md per phase” rule.
+
+---
+
+## 9. Tests (Swift Testing preferred)
+
+Unit tests (`@Test`, `#expect`, `#require`) in `WebhookMuxTests`:
+
+- Config Codable round-trip; invalid config rejected; atomic write leaves no temp file.
+- Route matching: exact path, method not allowed, unknown path, disabled route.
+- Body parsing: form-urlencoded with `+`/percent escapes; JSON flat keys; raw
+  passthrough bytes.
+- Template resolution: `$VAR` from form and JSON, missing var → empty with warning,
+  literal, secret alias lookup (mock Keychain), JSON escaping of quotes/newlines.
+- Header merge rules and per-destination overrides of method/content type.
+- Retry policy: transport error, 429, 500 retried; 400/401 not retried; backoff
+  capped; attempts recorded in log.
+- Delivery log ring: cap 200, redaction of secret aliases/headers/bodies.
+- `AppVersion` formatting from Info.plist keys (injected test bundle values).
+
+Integration tests: start the listener in-process on an ephemeral loopback port, point
+two destinations at local test sinks, POST form and JSON, assert both sinks receive
+the mapped payload with the right headers, and assert `?wait=true` returns a summary.
+
+Manual verification: `curl` to `/ping` with both form and JSON, verify Pushover and
+Grok deliveries (user-owned credentials), verify log redaction and launchd status.
+UI tests only if needed (stock XCTest screenshot boilerplate is acceptable).
+
+---
+
+## 10. Build & verification
+
+```bash
+xcodebuild -project WebhookMux.xcodeproj -scheme WebhookMux \
+  -destination 'platform=macOS' build
+xcodebuild -project WebhookMux.xcodeproj -scheme WebhookMux \
+  -destination 'platform=macOS' \
+  -only-testing:WebhookMuxTests test
+xcprojformatter --update WebhookMux.xcodeproj   # after editing project.xcproj
+swift Scripts/make_icon.swift                   # regenerate icon assets
+```
+
+Acceptance checks:
+
+1. Build and all Swift Testing tests pass; zero hard-coded versions.
+2. About shows `YYYY.M.D (YYYYMMDDNN, shortsha)` from Info.plist.
+3. `launchctl print gui/$UID/local.vds.WebhookMux.listener` shows a running PID after
+   Start, and no job after Stop; no sudo used at any point.
+4. One `curl -X POST http://127.0.0.1:8789/ping` with form fields produces deliveries
+   to both enabled destinations and two redacted log entries.
+5. Disabling a destination stops only that delivery; enabling it resumes.
+6. Secrets never appear in `config.json`, the delivery log, stdout/stderr, or git.
+7. *(Gated on user, later)* A real Ping alert (“Alerting and back up”) produces the
+   expected Pushover + Grok events after the user supplies secrets and cuts over.
+   This run proves only local `curl` + test-sink deliveries.
+
+---
+
+## 11. Git + private Gitea (Phase 0)
+
+The user performs all sudo and all credential entry. `tea` login `orangepi` already
+exists on a Mac; **never print a token**. Work stays in `~/work/WebhookMux` (do not
+use `~/Programming/Swift` this run):
+
+```bash
+cd ~/work/WebhookMux
+
+# 0. Confirm the existing login (no secrets printed)
+tea login list
+
+# 1. Initialise locally and commit docs first
+git init -b main
+git add PLAN.md AGENTS.md README.md .gitignore
+git commit -m "docs: initial plan, AGENTS.md and README"
+
+# 2. Create the private repo on orangepi:3000 (owner vds), then connect/push
+tea repos create --name WebhookMux --owner vds --private \
+  --description "Small macOS SwiftUI webhook multiplexer with a local launchd listener" \
+  --login orangepi
+git remote add origin git@orangepi:vds/WebhookMux.git
+git push -u origin main
+```
+
+If `tea repos create` reports the repo already exists, use it; do **not** pass `--init`
+to create a second, empty tree over the local commit. Outcomes: private repo named
+`WebhookMux` owned by `vds` on `http://orangepi:3000`, SSH remote exactly
+`git@orangepi:vds/WebhookMux.git`.
+
+---
+
+## 12. Implementation phases (TDD per phase)
+
+For each phase: write failing Swift Testing test → run test (red) → implement minimal
+code → refactor for strict concurrency → build + test green → update this PLAN.md
+(check boxes, Resume here) → small commit → push.
+
+- [ ] **Phase 0 — Docs & repo.** Stay in `~/work/WebhookMux`; write user-facing
+      `AGENTS.md` (§8) and `README.md` (incl. §6 Ping setup and the `?wait=true`
+      warning); add `.gitignore`; `git init -b main`; create the private Gitea repo
+      and push the initial docs commit.
+- [ ] **Phase 1 — Xcode scaffold, versioning, icon.** Create Xcode 27 JSON
+      `.xcproj`, shared scheme, `Inject Git Version` phase (§7), `AppVersion`,
+      `Scripts/make_icon.swift` + `AppIcon.appiconset`, about pane with all three
+      values. Verify build and version stamp; confirm no unconditional plist write.
+- [ ] **Phase 2 — Config & secrets.** Codable config models, atomic persistence,
+      Keychain alias store, mockable secret provider, unit tests per §9.
+- [ ] **Phase 3 — Listener & fan-out.** `NWListener` HTTP server, route matching,
+      body parsing, template resolution, concurrent fan-out, retries, redacted
+      delivery log, `--listen` mode, integration tests with local sinks.
+- [ ] **Phase 4 — Management UI.** `MuxStore` and four panes (§5); bind config,
+      secrets, log, and agent controls; no hardcoded versions.
+- [ ] **Phase 5 — Agent & end-to-end.** Generate plist template plus a dry-run install
+      path under the repo/temp, implement start/stop/status logic and status UI; prove
+      the listener with `curl` form + JSON against local test sinks. **No** permanent
+      launchd bootstrap, **no** Ping webhook change, **no** live secrets. Real Ping
+      cutover is gated on the user for later.
+- [ ] **Phase 6 — Hardening & release.** Concurrency/redaction audit, log rotation
+      cap check, docs/README polish, final `xcodebuild` build + test, final commits
+      and push. Record results in the Progress Log below.
+
+---
+
+## 13. Progress Log
+
+- **c98 (2026-11-30):** Planning only. Wrote this PLAN.md to
+  `~/work/WebhookMux/PLAN.md` because EnvoyUltra is blocked. No app code, no repo, no
+  `tea`, no commits, no installs, no secrets accessed.
