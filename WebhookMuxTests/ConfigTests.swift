@@ -33,16 +33,18 @@ import Testing
 
         let grok = try #require(ping.destinations.first { $0.name == "Grok Bot" })
         #expect(grok.enabled == true)
-        #expect(grok.url == "http://127.0.0.1:8793/alert")
-        #expect(grok.body.mode == .passthrough)
-        #expect(grok.body.fields.isEmpty)
-        #expect(grok.headers.isEmpty)
+        #expect(grok.url == "https://api2.cursor.sh/automations/webhook/YOUR-WEBHOOK-ID")
+        #expect(grok.body.mode == .json)
+        #expect(grok.contentType == "application/json")
+        #expect(grok.body.fields["message"] == .variable("message"))
+        #expect(grok.headers["Authorization"]?.secretAlias == SecretAlias.grokBearer)
 
         let text = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
         #expect(!text.localizedCaseInsensitiveContains("bearer "))
         #expect(!text.contains("api.x.ai"))
-        #expect(!text.contains("grok-bearer"))
+        #expect(text.contains("grok-bearer"))
         #expect(!text.contains("MESSAGE"))
+        #expect(!text.contains("127.0.0.1:8793"))
     }
 
     @Test func valueSpecAcceptsExactlyOneKey() throws {

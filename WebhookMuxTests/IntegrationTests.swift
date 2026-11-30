@@ -107,12 +107,13 @@ nonisolated final class LocalHTTPSink: @unchecked Sendable {
 
         var config = ConfigStore.sample()
         config.routes[0].destinations[0].url = "http://127.0.0.1:\(pushoverSink.port)/pushover"
-        config.routes[0].destinations[1].url = "http://127.0.0.1:\(grokSink.port)/alert"
+        config.routes[0].destinations[1].url = "http://127.0.0.1:\(grokSink.port)/wake"
         let fixedConfig = config
 
         let secrets = MockSecrets([
             SecretAlias.pushoverToken: "test-token",
             SecretAlias.pushoverUser: "test-user",
+            SecretAlias.grokBearer: "test-wake-key",
         ])
         let logURL = directory.appendingPathComponent("deliveries.jsonl")
         let log = DeliveryLog(fileURL: logURL)
@@ -149,16 +150,18 @@ nonisolated final class LocalHTTPSink: @unchecked Sendable {
         #expect(pushoverBody?.contains("message=Disk%20low") == true)
         #expect(pushoverRequests[0].headers["authorization"] == nil)
 
-        let grokBody = String(data: grokRequests[0].body, encoding: .utf8)
-        #expect(grokBody == "message=Disk%20low")
-        #expect(grokRequests[0].headers["authorization"] == nil)
-        #expect(grokRequests[0].headers["content-type"]?.contains("application/x-www-form-urlencoded") == true)
+        let grokObject = try JSONSerialization.jsonObject(with: grokRequests[0].body) as? [String: String]
+        #expect(grokObject?["message"] == "Disk low")
+        #expect(grokRequests[0].headers["authorization"] == "Bearer test-wake-key")
+        #expect(grokRequests[0].headers["content-type"]?.contains("application/json") == true)
 
         let entries = log.entries()
         #expect(entries.count == 2)
         let logText = try String(contentsOf: logURL, encoding: .utf8)
         #expect(!logText.contains("test-token"))
         #expect(!logText.contains("test-user"))
+        #expect(!logText.contains("test-wake-key"))
+        #expect(!logText.contains("Bearer "))
     }
 
     @Test func unknownPathAndMethodAreRejected() async throws {

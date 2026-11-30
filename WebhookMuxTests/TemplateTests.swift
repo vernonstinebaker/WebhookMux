@@ -69,4 +69,29 @@ import Testing
         #expect(resolved == ["X-Route": "ping"])
         #expect(warnings.count == 1)
     }
+
+    @Test func authorizationHeaderPrefixesBearerWhenMissing() {
+        let headers: [String: ValueSpec] = [
+            "Authorization": .secret("grok-bearer"),
+        ]
+        let (resolved, warnings) = resolveHeaders(
+            headers,
+            variables: variables,
+            secrets: MockSecrets(["grok-bearer": "raw-wake-key"])
+        )
+        #expect(resolved["Authorization"] == "Bearer raw-wake-key")
+        #expect(warnings.isEmpty)
+    }
+
+    @Test func authorizationHeaderKeepsAnExistingScheme() {
+        let headers: [String: ValueSpec] = [
+            "Authorization": .secret("grok-bearer"),
+        ]
+        let (resolved, _) = resolveHeaders(
+            headers,
+            variables: variables,
+            secrets: MockSecrets(["grok-bearer": "Bearer already-prefixed"])
+        )
+        #expect(resolved["Authorization"] == "Bearer already-prefixed")
+    }
 }

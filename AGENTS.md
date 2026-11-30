@@ -61,7 +61,8 @@ Without git, fall back to UTC date + `01`.
 - After replacing `/Applications/WebhookMux.app`, kickstart the listener:
   `launchctl kickstart -k gui/$(id -u)/local.vds.WebhookMux.listener`. Do not
   leave the listener down. Do not boot out, unload, or uninstall the mux
-  listener or the alert-inbox login item unless the user explicitly asks.
+  listener unless the user explicitly asks. The alert-inbox login item was
+  removed and must not be reinstalled.
 
 ## Security rules
 
@@ -69,11 +70,11 @@ Without git, fall back to UTC date + `01`.
   by alias (for example `pushover-token`, `pushover-user`). Config holds aliases,
   never values. Never print, log, or commit a secret; mask values in the UI. Never
   put live Pushover, Grok, or Cursor secrets in docs, samples, logs, chat, or git.
-- Do not put a Cursor routine webhook secret or `grok-bearer` on the Mac. The
-  intended Grok Bot destination is a local passthrough to
-  `http://127.0.0.1:8793/alert`, not `api.x.ai`. The old disabled `api.x.ai`
-  "Grok Bot" destination was removed and must not be revived in samples or docs
-  as the intended setup.
+- The Grok Bot destination posts JSON to the Cursor "Ping down wake" routine
+  webhook. The Keychain alias `grok-bearer` holds the routine webhook key
+  (copied from the routine panel). Never print, log, or commit that value;
+  config stores only the alias. Do not revive the old `api.x.ai` destination,
+  the local `127.0.0.1:8793` inbox, or `wait-for-alert`.
 - Delivery log is a capped, redacted JSONL ring (last 200) at
   `~/Library/Application Support/WebhookMux/deliveries.jsonl`. No URLs with
   secrets, no headers, no bodies, no token values.
@@ -112,15 +113,6 @@ Without git, fall back to UTC date + `01`.
   `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`,
   `RunAtLoad` and `KeepAlive` true. Default listen `127.0.0.1:8789`, route
   `POST /ping`.
-- Companion local inbox: native Swift binary (not Python) at
-  `~/harness-tasks/bin/webhookmux-alert-inbox`, source
-  `~/harness-tasks/src/webhookmux-alert-inbox/main.swift`, launchd
-  `local.vds.WebhookMux.alertinbox`. `GET http://127.0.0.1:8793/health`,
-  `POST /alert` writes JSON `{receivedAt, contentType, body}` under
-  `~/Library/Application Support/WebhookMux/alerts/inbox`.
-  `~/harness-tasks/bin/wait-for-alert` drains inbox to processed and exits so a
-  background machine Shell (`block_until_ms 0`) can wake Grok Bot with no model
-  use while idle.
 - Ping Uptime Monitor 3.0.0 (`neat.software.Ping`) has a single webhook slot.
   Live payload is `application/x-www-form-urlencoded` with a lowercase
   `message` field only (not `MESSAGE`/`NAME`/`URL`/`STATUS`). Ping fires
@@ -129,8 +121,8 @@ Without git, fall back to UTC date + `01`.
   UI. Current Ping route destinations: (1) Pushover — enabled, fields mode,
   `message` mapped from lowercase `message`, token/user from Keychain aliases,
   `POST https://api.pushover.net/1/messages.json`; (2) Grok Bot — enabled,
-  passthrough, `POST http://127.0.0.1:8793/alert`, no headers, no field map
-  (renamed former "Local wake").
+  JSON body with `message`, `POST` to the Cursor routine webhook URL,
+  `Authorization` from the `grok-bearer` Keychain alias.
 
 ## Common commands
 

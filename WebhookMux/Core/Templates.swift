@@ -39,9 +39,28 @@ nonisolated func resolveHeaders(
     for name in headers.keys.sorted() {
         let result = resolveValue(headers[name]!, variables: variables, secrets: secrets)
         warnings.append(contentsOf: result.warnings)
-        if let value = result.value { resolved[name] = value }
+        if let value = result.value {
+            if name.caseInsensitiveCompare("Authorization") == .orderedSame {
+                resolved[name] = authorizationValue(value)
+            } else {
+                resolved[name] = value
+            }
+        }
     }
     return (resolved, warnings)
+}
+
+/// Cursor routine webhooks expect `Authorization: Bearer <key>`. If the stored
+/// secret already has an auth scheme, leave it alone.
+nonisolated func authorizationValue(_ raw: String) -> String {
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let firstSpace = trimmed.firstIndex(of: " ") {
+        let scheme = trimmed[..<firstSpace]
+        if !scheme.isEmpty, scheme.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) {
+            return trimmed
+        }
+    }
+    return "Bearer \(trimmed)"
 }
 
 nonisolated func buildBody(

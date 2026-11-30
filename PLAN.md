@@ -33,11 +33,10 @@ install, and a sample Grok Bot destination left disabled pending secrets.
   never with `?wait=true`. Ping 3.0.0 sends `application/x-www-form-urlencoded`
   with a lowercase `message` field only, and only on down/alerting (not recovery).
 - Sample and intended destinations: Pushover (enabled, fields, `{ "var": "message" }`,
-  token/user Keychain aliases) and Grok Bot (enabled, passthrough,
-  `POST http://127.0.0.1:8793/alert`, no headers, no field map). Do not put a
-  Cursor routine webhook secret or `grok-bearer` on the Mac.
-- Companion inbox: `local.vds.WebhookMux.alertinbox` on `127.0.0.1:8793`.
-  `wait-for-alert` drains the inbox to wake Grok Bot on demand.
+  token/user Keychain aliases) and Grok Bot (enabled, JSON body with
+  `message`, `POST` to the Cursor "Ping down wake" routine webhook,
+  `Authorization` from the `grok-bearer` Keychain alias). Never put the live
+  webhook key in docs, samples, logs, chat, or git.
 - Release installs are signed after the fact (see README). Copy with `ditto`.
 - After an external `config.json` edit, Reload in the GUI and do not Save first.
   Do not implement the offered-and-declined file watcher, Routes→Services rename,
@@ -64,7 +63,7 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Active phase | None — Phases 0–6 complete; Ping cutover and launchd listener are in place |
 | Active task | None |
 | Last completed task | Docs updated to current operations; Send Test Event posts lowercase `message` |
-| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). `~/work/WebhookMux` is a leftover copy and is not used. Always-on launchd listener and alert-inbox are installed; do not unload them. Secrets stay in Keychain. |
+| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). `~/work/WebhookMux` is a leftover copy and is not used. Always-on launchd listener is installed; do not unload it. The alert-inbox login item and `wait-for-alert` were removed after the webhook wake cutover. Secrets stay in Keychain. |
 | Last verification | Real Ping downs on 2026-11-30 (Asia/Shanghai): delivery `9E93B5A3` at 18:10:08 (inbox 202 + Pushover 200) after the `MESSAGE` vs `message` case fix; delivery `83D85818` for `vm1.stinebaker.net` at 18:43:13 (Grok Bot 202, Pushover 200). |
 | Blockers | None at present. User performs all sudo; app requires none. Do not put live secrets in docs, git, or chat. |
 
@@ -80,7 +79,7 @@ fans one incoming HTTP request out to multiple destinations.
 Primary first use: **Ping Uptime Monitor** (Neat Software, bundle id
 `neat.software.Ping`) has a single webhook slot. Ping POSTs once to
 `http://127.0.0.1:8789/ping`; the listener forwards the same event to **Pushover**
-and a **local Grok Bot wake endpoint** (`http://127.0.0.1:8793/alert`), with room
+and a **Grok Bot routine webhook** (JSON POST with `Authorization` from a Keychain alias), with room
 for more URLs later. The design is generic: named routes, per-route destinations,
 no Ping-specific code paths.
 
@@ -191,11 +190,11 @@ atomically (temp file + rename) by the app.
         {
           "name": "Grok Bot",
           "enabled": true,
-          "url": "http://127.0.0.1:8793/alert",
+          "url": "https://api2.cursor.sh/automations/webhook/YOUR-WEBHOOK-ID",
           "method": "POST",
-          "contentType": "application/x-www-form-urlencoded",
-          "body": { "mode": "passthrough", "fields": {} },
-          "headers": {},
+          "contentType": "application/json",
+          "body": { "mode": "json", "fields": { "message": { "var": "message" } } },
+          "headers": { "Authorization": { "secret": "grok-bearer" } },
           "retries": 2
         }
       ]
@@ -204,11 +203,12 @@ atomically (temp file + rename) by the app.
 }
 ```
 
-The intended Grok Bot destination is an enabled **passthrough** to the local
-alert inbox at `http://127.0.0.1:8793/alert` (0 fields / 0 headers still delivers
-the full incoming message). The old disabled `api.x.ai` destination was removed
-and must not be revived as the intended setup. Do not put a Cursor routine
-webhook secret or `grok-bearer` on the Mac.
+The intended Grok Bot destination is an enabled **JSON** POST to the Cursor
+"Ping down wake" routine webhook, with Ping's lowercase `message` and
+`Authorization` from the `grok-bearer` Keychain alias. The old disabled
+`api.x.ai` destination was removed and must not be revived. The local inbox
+path was removed. Never put the live routine webhook key in docs, samples,
+logs, chat, or git.
 
 - Values in `fields`/`headers` are one of: `{ "literal": "..." }`,
   `{ "var": "message" }` (from the incoming form/JSON keys; lookup is
@@ -267,8 +267,7 @@ webhook secret or `grok-bearer` on the Mac.
   `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`.
   The SwiftUI GUI does not listen; Send Test Event fails with connection refused
   if only the GUI is open. An optional menu bar extra was deferred and must not
-  replace launchd. Do not boot out, unload, or uninstall the listener or the
-  companion `local.vds.WebhookMux.alertinbox` login item unless the user asks.
+  replace launchd. Do not boot out, unload, or uninstall the mux listener unless the user asks. The alert-inbox login item was removed and must not be reinstalled.
 
 ---
 
@@ -320,19 +319,10 @@ Current Ping route destinations (secret values stay in Keychain, never in docs):
 
 1. **Pushover** — enabled, fields mode, `message` mapped from lowercase `message`,
    token/user from Keychain aliases, `POST https://api.pushover.net/1/messages.json`.
-2. **Grok Bot** — enabled, passthrough, `POST http://127.0.0.1:8793/alert`, no
-   headers, no field map. This is the renamed former "Local wake". The old
-   disabled `api.x.ai` "Grok Bot" destination was removed and must not be revived
-   as the intended setup.
-
-Companion inbox: native Swift binary (not Python)
-`~/harness-tasks/bin/webhookmux-alert-inbox`, launchd
-`local.vds.WebhookMux.alertinbox`, `GET http://127.0.0.1:8793/health`,
-`POST /alert` writes `{receivedAt, contentType, body}` under
-`~/Library/Application Support/WebhookMux/alerts/inbox`.
-`wait-for-alert` drains inbox to processed and exits so Grok Bot can wake on
-demand with no polling. Do not put a Cursor routine webhook secret or
-`grok-bearer` on the Mac.
+2. **Grok Bot** — enabled, JSON body with `message`, `POST` to the Cursor
+   "Ping down wake" routine webhook, `Authorization` from the `grok-bearer`
+   Keychain alias. The old disabled `api.x.ai` destination was removed and
+   must not be revived. The local inbox and `wait-for-alert` were removed.
 
 Cutover was verified with a real Ping down: delivery `9E93B5A3` at 2026-11-30
 18:10:08 Asia/Shanghai, inbox 202 + Pushover 200, after fixing the `MESSAGE` vs
@@ -600,4 +590,10 @@ code → refactor for strict concurrency → build + test green → update this 
   `MESSAGE` produced an empty Pushover body / HTTP 400 against the live map).
   Tests updated, including a case-sensitive `resolveValue` check. No live
   `config.json` or Keychain edits; listener and alert-inbox login items left
-  running.
+  running at that time.
+- **Follow-up (2026-11-30 later evening Asia/Shanghai):** Replaced the local
+  inbox wake with a direct Grok Bot JSON destination to the Cursor "Ping down
+  wake" routine webhook (`Authorization` from `grok-bearer`). Added end-to-end
+  fan-out tests against local HTTP sinks, including Bearer prefixing and log
+  redaction of the wake key. Removed the `local.vds.WebhookMux.alertinbox`
+  login item, `wait-for-alert`, and the inbox binaries. The mux listener stays.

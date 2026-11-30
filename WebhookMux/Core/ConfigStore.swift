@@ -29,6 +29,7 @@ nonisolated enum ConfigError: Error, Equatable, LocalizedError {
 nonisolated enum SecretAlias {
     static let pushoverToken = "pushover-token"
     static let pushoverUser = "pushover-user"
+    /// Routine webhook key for the Grok Bot destination (Authorization Bearer).
     static let grokBearer = "grok-bearer"
     static let all = [pushoverToken, pushoverUser, grokBearer]
 }
@@ -51,7 +52,8 @@ nonisolated struct ConfigStore: Sendable {
     }
 
     /// Sample config matching the live Ping cutover: Pushover (fields, lowercase
-    /// `message`) and a local passthrough to the Grok Bot alert inbox.
+    /// `message`) and Grok Bot (JSON plus an Authorization secret alias). The
+    /// webhook path in this sample is a placeholder, not a live id.
     static func sample() -> MuxConfig {
         MuxConfig(
             listen: ListenConfig(host: "127.0.0.1", port: 8789, allowGET: false),
@@ -78,11 +80,15 @@ nonisolated struct ConfigStore: Sendable {
                         Destination(
                             name: "Grok Bot",
                             enabled: true,
-                            url: "http://127.0.0.1:8793/alert",
+                            url: "https://api2.cursor.sh/automations/webhook/YOUR-WEBHOOK-ID",
                             method: "POST",
-                            contentType: "application/x-www-form-urlencoded",
-                            body: BodySpec(mode: .passthrough, fields: [:]),
-                            headers: [:],
+                            contentType: "application/json",
+                            body: BodySpec(mode: .json, fields: [
+                                "message": .variable("message"),
+                            ]),
+                            headers: [
+                                "Authorization": .secret(SecretAlias.grokBearer),
+                            ],
                             retries: 2
                         ),
                     ]
