@@ -11,6 +11,9 @@ final class MuxStore {
     private(set) var logEntries: [DeliveryEntry] = []
     var status: String = "Ready"
 
+    /// Validation message for the open add/edit dialog. Nil after a successful save.
+    private(set) var editError: String?
+
     private let configStore: ConfigStore
     private let secrets: any SecretProviding
     private let log: DeliveryLog
@@ -53,15 +56,59 @@ final class MuxStore {
         }
     }
 
-    func addRoute() {
-        let number = config.routes.count + 1
-        config.routes.append(Route(
-            name: "Route \(number)",
-            path: "/route-\(number)",
-            methods: ["POST"],
-            destinations: []
-        ))
-        save()
+    /// Validate a copy before touching the observed config. A failed edit leaves
+    /// the current config intact so the dialog can stay open and show the error.
+    @discardableResult
+    private func apply(_ change: (inout MuxConfig) -> Void) -> Bool {
+        var candidate = config
+        change(&candidate)
+        do {
+            try ConfigStore.validate(candidate)
+        } catch {
+            let message = error.localizedDescription
+            editError = message
+            status = "Could not save: \(message)"
+            return false
+        }
+        config = candidate
+        let saved = save()
+        editError = saved ? nil : "Could not write the configuration."
+        return saved
+    }
+
+    // MARK: - Routes
+
+    @discardableResult
+    func upsertRoute(_ draft: RouteDraft) -> Bool {
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let path = draft.path.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !path.isEmpty, !draft.parsedMethods.isEmpty else {
+            editError = "Name, path and at least one method are required."
+            return false
+        }
+
+        var existingIndex: Int?
+        if let originalID = draft.originalID {
+            guard let index = config.routes.firstIndex(where: { $0.id == originalID }) else {
+                editError = "This route no longer exists."
+                return false
+            }
+            existingIndex = index
+        }
+        let destinations = existingIndex.map { config.routes[$0].destinations } ?? []
+        let route = Route(
+            name: name,
+            path: path,
+            methods: draft.parsedMethods,
+            destinations: destinations
+        )
+        return apply { config in
+            if let index = existingIndex {
+                config.routes[index] = route
+            } else {
+                config.routes.append(route)
+            }
+        }
     }
 
     func removeRoute(id: String) {
@@ -69,26 +116,119 @@ final class MuxStore {
         save()
     }
 
-    func addDestination(to routeID: String) {
-        guard let index = config.routes.firstIndex(where: { $0.id == routeID }) else { return }
-        let number = config.routes[index].destinations.count + 1
-        config.routes[index].destinations.append(Destination(
-            name: "Destination \(number)",
-            enabled: true,
-            url: "http://127.0.0.1:8789/hook",
-            method: "POST",
-            contentType: "application/json",
-            body: BodySpec(mode: .json, fields: [:]),
-            headers: [:],
-            retries: 2
-        ))
-        save()
+    // MARK: - Destinations
+
+    @discardableResult
+    func upsertDestination(_ draft: DestinationDraft, to routeID: String) -> Bool {
+        guard let routeIndex = config.routes.firstIndex(where: { $0.id == routeID }) else {
+            editError = "This route no longer exists."
+            return false
+        }
+        let name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = draft.url.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, !url.isEmpty else {
+            editError = "Name and URL are required."
+            return false
+        }
+
+        var existingIndex: Int?
+        if let originalID = draft.originalID {
+            guard let index = config.routes[routeIndex].destinations.firstIndex(where: { $0.id == originalID }) else {
+                editError = "This destination no longer exists."
+                return false
+            }
+            existingIndex = index
+        }
+        let duplicate = config.routes[routeIndex].destinations.contains {
+            $0.name == name && $0.id != draft.originalID
+        }
+        if duplicate {
+            editError = "A destination named '\(name)' already exists in this route."
+            return false
+        }
+
+        let existing = existingIndex.map { config.routes[routeIndex].destinations[$0] }
+        let destination = Destination(
+            name: name,
+            enabled: draft.enabled,
+            url: url,
+            method: draft.method.trimmingCharacters(in: .whitespacesAndNewlines),
+            contentType: draft.contentType.trimmingCharacters(in: .whitespacesAndNewlines),
+            body: BodySpec(mode: draft.bodyMode, fields: existing?.body.fields ?? [:]),
+            headers: existing?.headers ?? [:],
+            retries: draft.retries
+        )
+        return apply { config in
+            if let index = existingIndex {
+                config.routes[routeIndex].destinations[index] = destination
+            } else {
+                config.routes[routeIndex].destinations.append(destination)
+            }
+        }
     }
 
     func removeDestination(routeID: String, destinationID: String) {
         guard let routeIndex = config.routes.firstIndex(where: { $0.id == routeID }) else { return }
         config.routes[routeIndex].destinations.removeAll { $0.id == destinationID }
         save()
+    }
+
+    // MARK: - Body fields and headers
+
+    @discardableResult
+    func upsertEntry(
+        _ draft: EntryDraft,
+        container: EntryContainer,
+        routeIndex: Int,
+        destinationIndex: Int
+    ) -> Bool {
+        guard config.routes.indices.contains(routeIndex),
+              config.routes[routeIndex].destinations.indices.contains(destinationIndex) else {
+            editError = "This destination no longer exists."
+            return false
+        }
+        let key = draft.key.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else {
+            editError = "A \(container.itemName) name is required."
+            return false
+        }
+        if case .secret = draft.kind, draft.value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            editError = "An alias is required for a secret."
+            return false
+        }
+
+        return apply { config in
+            var destination = config.routes[routeIndex].destinations[destinationIndex]
+            if let original = draft.originalKey, original != key {
+                switch container {
+                case .fields: destination.body.fields.removeValue(forKey: original)
+                case .headers: destination.headers.removeValue(forKey: original)
+                }
+            }
+            switch container {
+            case .fields: destination.body.fields[key] = draft.spec
+            case .headers: destination.headers[key] = draft.spec
+            }
+            config.routes[routeIndex].destinations[destinationIndex] = destination
+        }
+    }
+
+    func removeEntry(
+        key: String,
+        container: EntryContainer,
+        routeIndex: Int,
+        destinationIndex: Int
+    ) {
+        guard config.routes.indices.contains(routeIndex),
+              config.routes[routeIndex].destinations.indices.contains(destinationIndex) else { return }
+        _ = apply { config in
+            var destination = config.routes[routeIndex].destinations[destinationIndex]
+            switch container {
+            case .fields: destination.body.fields.removeValue(forKey: key)
+            case .headers: destination.headers.removeValue(forKey: key)
+            }
+            config.routes[routeIndex].destinations[destinationIndex] = destination
+        }
     }
 
     // MARK: - Secrets

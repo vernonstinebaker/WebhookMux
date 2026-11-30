@@ -3,15 +3,44 @@ import SwiftUI
 struct SecretsView: View {
     @Bindable var store: MuxStore
     @State private var draft: SecretDraft?
-    @State private var aliasToDelete: String?
+    @State private var aliasToDelete: SecretRemoval?
 
     var body: some View {
         List {
             Section("Saved aliases") {
                 ForEach(store.aliases, id: \.self) { saved in
-                    HStack {
+                    HStack(spacing: 6) {
                         Image(systemName: "key.fill").foregroundStyle(.secondary)
                         Text(saved)
+                        Spacer(minLength: 4)
+                        Button {
+                            draft = SecretDraft(alias: saved)
+                        } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .help("Replace \(saved)")
+                        Button {
+                            aliasToDelete = SecretRemoval(alias: saved)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.plain)
+                        .help("Delete \(saved)")
+                    }
+                    .contextMenu {
+                        Button {
+                            draft = SecretDraft(alias: saved)
+                        } label: {
+                            Label("Edit", systemImage: "pencil")
+                        }
+                        Button(role: .destructive) {
+                            aliasToDelete = SecretRemoval(alias: saved)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button {
@@ -20,9 +49,8 @@ struct SecretsView: View {
                             Label("Edit", systemImage: "pencil")
                         }
                         .tint(.blue)
-
                         Button(role: .destructive) {
-                            aliasToDelete = saved
+                            aliasToDelete = SecretRemoval(alias: saved)
                         } label: {
                             Label("Delete", systemImage: "trash")
                         }
@@ -57,25 +85,13 @@ struct SecretsView: View {
         .sheet(item: $draft) { draft in
             SecretEditor(store: store, draft: draft)
         }
-        .confirmationDialog(
-            "Delete secret?",
-            isPresented: Binding(
-                get: { aliasToDelete != nil },
-                set: { presented in
-                    if !presented { aliasToDelete = nil }
-                }
-            ),
-            presenting: aliasToDelete
-        ) { alias in
-            Button("Delete \(alias)", role: .destructive) {
-                store.deleteSecret(alias: alias)
-                aliasToDelete = nil
-            }
-            Button("Cancel", role: .cancel) {
-                aliasToDelete = nil
-            }
-        } message: { alias in
-            Text("The secret for \(alias) will be removed from the Keychain.")
+        .itemConfirmation(
+            item: $aliasToDelete,
+            title: "Delete secret?",
+            actionTitle: { "Delete \($0.alias)" },
+            message: { "The secret for \($0.alias) will be removed from the Keychain." }
+        ) { removal in
+            store.deleteSecret(alias: removal.alias)
         }
     }
 }

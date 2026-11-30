@@ -5,12 +5,8 @@ struct DestinationEditor: View {
     let routeIndex: Int
     let destinationIndex: Int
 
-    @State private var fieldKey = ""
-    @State private var fieldValue = ""
-    @State private var fieldKind = 0
-    @State private var headerName = ""
-    @State private var headerValue = ""
-    @State private var headerKind = 0
+    @State private var sheetState: EntrySheetState?
+    @State private var entryToDelete: EntryRemoval?
 
     private var destination: Destination {
         store.config.routes[routeIndex].destinations[destinationIndex]
@@ -44,64 +40,140 @@ struct DestinationEditor: View {
                 }
             }
 
-            Section("Body fields") {
-                ForEach(destination.body.fields.keys.sorted(), id: \.self) { key in
-                    HStack {
-                        Text(key)
-                        Spacer()
-                        Text(kindLabel(destination.body.fields[key]!))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Remove") { removeField(key) }
-                    }
-                }
-                HStack {
-                    TextField("Key", text: $fieldKey)
-                    TextField("Value or alias", text: $fieldValue)
-                    Picker("Kind", selection: $fieldKind) {
-                        Text("literal").tag(0)
-                        Text("$VAR").tag(1)
-                        Text("secret").tag(2)
-                    }
-                    .frame(width: 90)
-                    Button("Add") { addField() }
-                }
-            }
+            EntrySection(
+                store: store,
+                container: .fields,
+                entries: destination.body.fields,
+                routeIndex: routeIndex,
+                destinationIndex: destinationIndex,
+                sheetState: $sheetState,
+                entryToDelete: $entryToDelete
+            )
 
-            Section("Headers") {
-                ForEach(destination.headers.keys.sorted(), id: \.self) { name in
-                    HStack {
-                        Text(name)
-                        Spacer()
-                        Text(kindLabel(destination.headers[name]!))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Remove") { removeHeader(name) }
-                    }
-                }
-                HStack {
-                    TextField("Header name", text: $headerName)
-                    TextField("Value or alias", text: $headerValue)
-                    Picker("Kind", selection: $headerKind) {
-                        Text("literal").tag(0)
-                        Text("$VAR").tag(1)
-                        Text("secret").tag(2)
-                    }
-                    .frame(width: 90)
-                    Button("Add") { addHeader() }
-                }
-            }
+            EntrySection(
+                store: store,
+                container: .headers,
+                entries: destination.headers,
+                routeIndex: routeIndex,
+                destinationIndex: destinationIndex,
+                sheetState: $sheetState,
+                entryToDelete: $entryToDelete
+            )
         }
         .formStyle(.grouped)
         .navigationTitle(destination.name)
+        .sheet(item: $sheetState) { state in
+            EntrySheet(
+                store: store,
+                routeIndex: routeIndex,
+                destinationIndex: destinationIndex,
+                container: state.container,
+                draft: state.draft
+            )
+        }
+        .itemConfirmation(
+            item: $entryToDelete,
+            title: "Delete entry?",
+            actionTitle: { "Delete \($0.key)" },
+            message: { "\($0.key) will be removed from \($0.container.sectionTitle.lowercased())." }
+        ) { removal in
+            store.removeEntry(
+                key: removal.key,
+                container: removal.container,
+                routeIndex: routeIndex,
+                destinationIndex: destinationIndex
+            )
+        }
+    }
+}
+
+/// A separate view per container keeps the parent's invalidation boundary small.
+/// Each row is a unary view with visible Edit/Delete controls, a context menu and
+/// a swipe gesture; full-swipe delete is disabled so removal always confirms.
+private struct EntrySection: View {
+    let store: MuxStore
+    let container: EntryContainer
+    let entries: [String: ValueSpec]
+    let routeIndex: Int
+    let destinationIndex: Int
+    @Binding var sheetState: EntrySheetState?
+    @Binding var entryToDelete: EntryRemoval?
+
+    var body: some View {
+        Section {
+            ForEach(entries.keys.sorted(), id: \.self) { key in
+                HStack(spacing: 6) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(key)
+                        Text(kindLabel(entries[key]!))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Button {
+                        edit(key)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Edit \(key)")
+                    Button {
+                        entryToDelete = EntryRemoval(key: key, container: container)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Delete \(key)")
+                }
+                .contextMenu {
+                    Button {
+                        edit(key)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    Button(role: .destructive) {
+                        entryToDelete = EntryRemoval(key: key, container: container)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                    Button {
+                        edit(key)
+                    } label: {
+                        Label("Edit", systemImage: "pencil")
+                    }
+                    .tint(.blue)
+                    Button(role: .destructive) {
+                        entryToDelete = EntryRemoval(key: key, container: container)
+                    } label: {
+                        Label("Delete", systemImage: "trash")
+                    }
+                }
+            }
+            if entries.isEmpty {
+                Text("No entries yet.").foregroundStyle(.secondary)
+            }
+        } header: {
+            HStack {
+                Text(container.sectionTitle)
+                Spacer()
+                Button {
+                    sheetState = EntrySheetState(container: container, draft: EntryDraft())
+                } label: {
+                    Label("Add \(container.itemName)", systemImage: "plus")
+                }
+            }
+        }
     }
 
-    private func spec(value: String, kind: Int) -> ValueSpec {
-        switch kind {
-        case 1: return .variable(value)
-        case 2: return .secret(value)
-        default: return .literal(value)
-        }
+    /// Reads the entry from the store at tap time so a row always edits the
+    /// current value, even after an earlier rename.
+    private func edit(_ key: String) {
+        guard let spec = entries[key] else { return }
+        sheetState = EntrySheetState(container: container, draft: EntryDraft(key: key, spec: spec))
     }
 
     private func kindLabel(_ spec: ValueSpec) -> String {
@@ -111,30 +183,88 @@ struct DestinationEditor: View {
         case .secret(let alias): return "secret: \(alias)"
         }
     }
+}
 
-    private func addField() {
-        guard !fieldKey.isEmpty else { return }
-        store.config.routes[routeIndex].destinations[destinationIndex].body.fields[fieldKey] = spec(value: fieldValue, kind: fieldKind)
-        fieldKey = ""
-        fieldValue = ""
-        store.save()
+private struct EntrySheetState: Identifiable {
+    let id = UUID()
+    let container: EntryContainer
+    let draft: EntryDraft
+}
+
+private struct EntrySheet: View {
+    @Bindable var store: MuxStore
+    let routeIndex: Int
+    let destinationIndex: Int
+    let container: EntryContainer
+    let draft: EntryDraft
+    @Environment(\.dismiss) private var dismiss
+    @State private var key: String
+    @State private var kind: EntryKind
+    @State private var value: String
+    @State private var errorMessage: String?
+
+    init(
+        store: MuxStore,
+        routeIndex: Int,
+        destinationIndex: Int,
+        container: EntryContainer,
+        draft: EntryDraft
+    ) {
+        self.store = store
+        self.routeIndex = routeIndex
+        self.destinationIndex = destinationIndex
+        self.container = container
+        self.draft = draft
+        _key = State(initialValue: draft.key)
+        _kind = State(initialValue: draft.kind)
+        _value = State(initialValue: draft.value)
+        _errorMessage = State(initialValue: nil)
     }
 
-    private func removeField(_ key: String) {
-        store.config.routes[routeIndex].destinations[destinationIndex].body.fields.removeValue(forKey: key)
-        store.save()
+    private var canSave: Bool {
+        !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (kind != .secret || !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
-    private func addHeader() {
-        guard !headerName.isEmpty else { return }
-        store.config.routes[routeIndex].destinations[destinationIndex].headers[headerName] = spec(value: headerValue, kind: headerKind)
-        headerName = ""
-        headerValue = ""
-        store.save()
-    }
-
-    private func removeHeader(_ name: String) {
-        store.config.routes[routeIndex].destinations[destinationIndex].headers.removeValue(forKey: name)
-        store.save()
+    var body: some View {
+        EditorSheet(
+            title: draft.originalKey == nil
+                ? "Add \(container.itemName)"
+                : "Edit \(container.itemName)",
+            saveTitle: draft.originalKey == nil ? "Add" : "Save",
+            canSave: canSave,
+            errorMessage: errorMessage,
+            cancel: { dismiss() },
+            save: {
+                var updated = draft
+                updated.key = key
+                updated.kind = kind
+                updated.value = value
+                if store.upsertEntry(
+                    updated,
+                    container: container,
+                    routeIndex: routeIndex,
+                    destinationIndex: destinationIndex
+                ) {
+                    dismiss()
+                } else {
+                    errorMessage = store.editError
+                }
+            }
+        ) {
+            TextField(container.itemName.capitalized, text: $key)
+            Picker("Kind", selection: $kind) {
+                ForEach(EntryKind.allCases, id: \.self) { entryKind in
+                    Text(entryKind.label).tag(entryKind)
+                }
+            }
+            TextField(
+                kind == .secret ? "Alias (stored, value never shown)" : "Value",
+                text: $value
+            )
+            Text("Known aliases: \(SecretAlias.all.joined(separator: ", "))")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
     }
 }
