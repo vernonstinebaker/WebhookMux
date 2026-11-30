@@ -211,6 +211,16 @@ struct RouteEditorView: View {
                                         badges: badges(for: destination),
                                         dimmed: !destination.enabled,
                                         onOpen: { selectedDestinationID = destination.id },
+                                        onIconTap: {
+                                            store.toggleDestinationEnabled(
+                                                routeID: route.id,
+                                                destinationID: destination.id
+                                            )
+                                        },
+                                        iconHelp: destination.enabled
+                                            ? "Disable \(destination.name)"
+                                            : "Enable \(destination.name)",
+                                        iconIsOn: destination.enabled,
                                         onEdit: { draft = DestinationDraft(destination: destination) },
                                         onRemove: { destinationToDelete = destination }
                                     )

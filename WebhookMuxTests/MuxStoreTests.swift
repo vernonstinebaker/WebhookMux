@@ -112,6 +112,32 @@ import Testing
         #expect(store.config.routes[0].destinations.count == 2)
     }
 
+    @Test func togglingDestinationEnabledFlipsFlagAndPersists() throws {
+        let directory = try tempDirectory()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let configURL = directory.appendingPathComponent("config.json")
+        let store = makeStore(in: directory)
+        let routeID = store.config.routes[0].id
+        let destinationID = store.config.routes[0].destinations[0].id
+        let otherEnabled = store.config.routes[0].destinations[1].enabled
+        #expect(store.config.routes[0].destinations[0].enabled)
+
+        #expect(store.toggleDestinationEnabled(routeID: routeID, destinationID: destinationID))
+        #expect(!store.config.routes[0].destinations[0].enabled)
+        var reloaded = try ConfigStore(fileURL: configURL).load()
+        #expect(!reloaded.routes[0].destinations[0].enabled)
+        #expect(reloaded.routes[0].destinations[1].enabled == otherEnabled)
+
+        #expect(store.toggleDestinationEnabled(routeID: routeID, destinationID: destinationID))
+        #expect(store.config.routes[0].destinations[0].enabled)
+        reloaded = try ConfigStore(fileURL: configURL).load()
+        #expect(reloaded.routes[0].destinations[0].enabled)
+
+        #expect(!store.toggleDestinationEnabled(routeID: routeID, destinationID: "missing"))
+        #expect(store.config.routes[0].destinations[0].enabled)
+        #expect(store.editError != nil)
+    }
+
     @Test func destinationEditKeepsFieldsHeadersAndRejectsDuplicates() throws {
         let directory = try tempDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }

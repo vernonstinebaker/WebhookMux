@@ -167,6 +167,21 @@ final class MuxStore {
         }
     }
 
+    /// Flips a single destination's Enabled flag without disturbing other fields.
+    @discardableResult
+    func toggleDestinationEnabled(routeID: String, destinationID: String) -> Bool {
+        guard let routeIndex = config.routes.firstIndex(where: { $0.id == routeID }),
+              let destinationIndex = config.routes[routeIndex].destinations.firstIndex(
+                  where: { $0.id == destinationID }
+              ) else {
+            editError = "This destination no longer exists."
+            return false
+        }
+        return apply { config in
+            config.routes[routeIndex].destinations[destinationIndex].enabled.toggle()
+        }
+    }
+
     func removeDestination(routeID: String, destinationID: String) {
         guard let routeIndex = config.routes.firstIndex(where: { $0.id == routeID }) else { return }
         config.routes[routeIndex].destinations.removeAll { $0.id == destinationID }

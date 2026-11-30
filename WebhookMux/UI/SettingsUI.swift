@@ -487,6 +487,10 @@ struct SettingsCardRow: View {
     var badges: [String] = []
     var dimmed = false
     var onOpen: (() -> Void)? = nil
+    /// When set, the leading icon becomes its own control instead of decoration.
+    var onIconTap: (() -> Void)? = nil
+    var iconHelp: String? = nil
+    var iconIsOn: Bool? = nil
     let onEdit: (() -> Void)?
     let onRemove: () -> Void
 
@@ -500,6 +504,9 @@ struct SettingsCardRow: View {
         badges: [String] = [],
         dimmed: Bool = false,
         onOpen: (() -> Void)? = nil,
+        onIconTap: (() -> Void)? = nil,
+        iconHelp: String? = nil,
+        iconIsOn: Bool? = nil,
         onEdit: (() -> Void)?,
         onRemove: @escaping () -> Void
     ) {
@@ -510,12 +517,28 @@ struct SettingsCardRow: View {
         self.badges = badges
         self.dimmed = dimmed
         self.onOpen = onOpen
+        self.onIconTap = onIconTap
+        self.iconHelp = iconHelp
+        self.iconIsOn = iconIsOn
         self.onEdit = onEdit
         self.onRemove = onRemove
     }
 
     var body: some View {
         HStack(spacing: 6) {
+            if let onIconTap {
+                Button(action: onIconTap) {
+                    leadingIcon
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(iconHelp ?? "Toggle")
+                .accessibilityLabel(iconHelp ?? "Toggle")
+                .accessibilityAddTraits(.isToggle)
+                .accessibilityValue(iconIsOn.map { $0 ? "On" : "Off" } ?? "")
+            }
+
             if let onOpen {
                 Button(action: onOpen) { content }
                     .buttonStyle(.plain)
@@ -566,12 +589,19 @@ struct SettingsCardRow: View {
     }
 
     @ViewBuilder
+    private var leadingIcon: some View {
+        Image(systemName: icon)
+            .font(.system(size: 13))
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 20, alignment: .center)
+    }
+
+    @ViewBuilder
     private var content: some View {
         HStack(spacing: 10) {
-            Image(systemName: icon)
-                .font(.system(size: 13))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 20, alignment: .center)
+            if onIconTap == nil {
+                leadingIcon
+            }
 
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
