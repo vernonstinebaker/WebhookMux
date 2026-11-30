@@ -93,13 +93,17 @@ final class MuxStore {
 
     // MARK: - Secrets
 
-    func setSecret(_ value: String, alias: String) {
+    /// - Returns: `true` when the value was stored; the dialog stays open on failure.
+    @discardableResult
+    func setSecret(_ value: String, alias: String) -> Bool {
         do {
             try secrets.setValue(value, for: alias)
             aliases = secrets.aliases.sorted()
             status = "Secret set for \(alias)"
+            return true
         } catch {
             status = "Could not set secret: \(error.localizedDescription)"
+            return false
         }
     }
 
