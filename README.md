@@ -41,14 +41,17 @@ source of truth; `xcuserdata/` is never committed.
 
 1. Build or archive the app and place it in `/Applications` (or run from DerivedData).
 2. Launch WebhookMux. Configure routes and secrets in the UI.
-3. In the Agent pane you can install the launchd plist template to
-   `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist` and start/stop the
-   listener. Everything stays inside the user's home; no sudo is used.
+3. The Agent pane generates a launchd plist template and can dry-run it to a temporary
+   directory. The implementation run did **not** install a permanent agent, bootstrap
+   launchd, or change any Ping webhook. The install/start/stop paths are implemented for
+   the user to invoke later; everything stays inside the user's home and uses no sudo.
 4. Headless mode (used by the agent):
 
    ```bash
    /Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen \
      --config "$HOME/Library/Application Support/WebhookMux/config.json"
+   # Optional for isolated local verification:
+   #   --log /tmp/wm-e2e/deliveries.jsonl
    ```
 
 The app is deliberately **not sandboxed**, so it can bind loopback and access the

@@ -37,10 +37,10 @@ Update this table **before starting a phase** and **again when finishing it**.
 
 | Field | Value |
 |-------|-------|
-| Status | `phase_complete` |
-| Active phase | Phase 6 — Hardening & release |
-| Active task | Concurrency/redaction audit, docs polish, final build + test, final push |
-| Last completed task | Phase 5 — Launchd template + dry-run install, agent UI, `curl` end-to-end proof |
+| Status | `done` |
+| Active phase | None — Phases 0–6 complete |
+| Active task | None. Real Ping cutover and secrets remain user-gated. |
+| Last completed task | Phase 6 — Hardening audit, docs polish, final build + test + push |
 | WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
 | Last verification | Phase 5: 45 tests in 9 suites green; real `--listen` binary bound 127.0.0.1:18800, `curl` form (`?wait=true`) and plain JSON POST both fanned out to two local sinks; redacted log had no token/URL/header; no launchd job and no plist in LaunchAgents. |
 | Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
@@ -394,11 +394,13 @@ Acceptance checks:
 
 ---
 
-## 11. Git + private Gitea (Phase 0)
+## 11. Git + private Gitea (Phase 0 — historical)
 
 The user performs all sudo and all credential entry. `tea` login `orangepi` already
-exists on a Mac; **never print a token**. Work stays in `~/work/WebhookMux` (do not
-use `~/Programming/Swift` this run):
+exists on a Mac; **never print a token**. Phase 0 commands below were run in
+`~/work/WebhookMux`; from Phase 1 onward the working tree is
+`/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra), and `~/work/WebhookMux` is only
+a leftover copy:
 
 ```bash
 cd ~/work/WebhookMux
@@ -452,7 +454,7 @@ code → refactor for strict concurrency → build + test green → update this 
       the listener with `curl` form + JSON against local test sinks. **No** permanent
       launchd bootstrap, **no** Ping webhook change, **no** live secrets. Real Ping
       cutover is gated on the user for later.
-- [ ] **Phase 6 — Hardening & release.** Concurrency/redaction audit, log rotation
+- [x] **Phase 6 — Hardening & release.** Concurrency/redaction audit, log rotation
       cap check, docs/README polish, final `xcodebuild` build + test, final commits
       and push. Record results in the Progress Log below.
 
@@ -520,3 +522,12 @@ code → refactor for strict concurrency → build + test green → update this 
   log entries were redacted (no token, URL or header). `launchctl print` found no service
   and no plist exists in `~/Library/LaunchAgents`. 45 Swift Testing tests pass. No live
   secrets, no sudo, no Ping webhook change, no permanent launchd install.
+- **c98 / Phase 6 (2026-11-30):** Final audit: all listener/core types are explicitly
+  `nonisolated` and `Sendable`; UI state is `@MainActor`; the headless path uses
+  `Task.detached` so it cannot deadlock the main actor; delivery entries carry only
+  route/destination names, status, duration, attempts and error type — never URLs,
+  headers, bodies or secret values. Verified the 200-entry ring cap and log redaction
+  by tests, plus a real `curl` run whose log contained no token, URL or header. Polished
+  README (dry-run agent wording, `--log` note) and PLAN (historical Phase 0 work tree).
+  Final `xcodebuild` build + test green. Git `main` pushed. No live secrets, no sudo, no
+  launchd bootstrap, no Ping webhook change. Real Ping cutover is gated on the user.
