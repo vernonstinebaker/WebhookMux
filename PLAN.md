@@ -432,7 +432,7 @@ For each phase: write failing Swift Testing test → run test (red) → implemen
 code → refactor for strict concurrency → build + test green → update this PLAN.md
 (check boxes, Resume here) → small commit → push.
 
-- [ ] **Phase 0 — Docs & repo.** Stay in `~/work/WebhookMux`; write user-facing
+- [x] **Phase 0 — Docs & repo.** Stay in `~/work/WebhookMux`; write user-facing
       `AGENTS.md` (§8) and `README.md` (incl. §6 Ping setup and the `?wait=true`
       warning); add `.gitignore`; `git init -b main`; create the private Gitea repo
       and push the initial docs commit.
@@ -463,3 +463,11 @@ code → refactor for strict concurrency → build + test green → update this 
 - **c98 (2026-11-30):** Planning only. Wrote this PLAN.md to
   `~/work/WebhookMux/PLAN.md` because EnvoyUltra is blocked. No app code, no repo, no
   `tea`, no commits, no installs, no secrets accessed.
+- **c98 / Phase 0 (2026-11-30):** Folded review notes into PLAN.md (identifier family
+  `local.vds.WebhookMux`, sandbox off, Grok default-disabled, `?wait=true` warning,
+  no live cutover/secrets/sudo). Wrote AGENTS.md, README.md, `.gitignore`. `tea login
+  list` confirmed `orangepi` without printing tokens. `tea repos create --name
+  WebhookMux --owner vds` failed with `GetOrgByName` in this CLI build, so the repo
+  was created with default owner `vds` (same outcome), no `--init`. `git init -b main`,
+  initial docs commit `2ed1439`, remote `git@orangepi:vds/WebhookMux.git`, pushed
+  `main`. No sudo, no secrets, no Ping changes.
