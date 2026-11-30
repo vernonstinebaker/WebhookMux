@@ -38,11 +38,11 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Field | Value |
 |-------|-------|
 | Status | `phase_complete` |
-| Active phase | Phase 4 — Management UI |
-| Active task | `MuxStore` and Routes / Secrets / Agent / About panes, no hardcoded versions |
-| Last completed task | Phase 3 — Listener, parsing, templates, retries, redacted log, `--listen` mode |
+| Active phase | Phase 5 — Agent & end-to-end |
+| Active task | Plist template, dry-run install, launchctl logic, `curl` proof against local sinks |
+| Last completed task | Phase 4 — `MuxStore` and Routes / Secrets / Agent / About panes |
 | WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). No live secrets, no sudo, no Ping cutover, no permanent launchd install. |
-| Last verification | Phase 3: `xcodebuild ... test` green (38 Swift Testing tests in 7 suites), including real loopback listener + two local HTTP sinks, retry/backoff and log redaction. |
+| Last verification | Phase 4: `xcodebuild ... test` green (41 Swift Testing tests in 8 suites); store persistence and secret-isolation tests pass; About reads all three version values from Info.plist. |
 | Blockers | None at present. EnvoyUltra TCC access flaked once mid-run but was re-verified; if `Operation not permitted` recurs, stop and report. User performs all sudo; app requires none. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
@@ -445,7 +445,7 @@ code → refactor for strict concurrency → build + test green → update this 
 - [x] **Phase 3 — Listener & fan-out.** `NWListener` HTTP server, route matching,
       body parsing, template resolution, concurrent fan-out, retries, redacted
       delivery log, `--listen` mode, integration tests with local sinks.
-- [ ] **Phase 4 — Management UI.** `MuxStore` and four panes (§5); bind config,
+- [x] **Phase 4 — Management UI.** `MuxStore` and four panes (§5); bind config,
       secrets, log, and agent controls; no hardcoded versions.
 - [ ] **Phase 5 — Agent & end-to-end.** Generate plist template plus a dry-run install
       path under the repo/temp, implement start/stop/status logic and status UI; prove
@@ -498,3 +498,11 @@ code → refactor for strict concurrency → build + test green → update this 
   matches its payload (docs updated too). 38 Swift Testing tests pass, including an
   integration test using two real in-process local HTTP sinks with no live secrets.
   No Ping cutover, no launchd install, no sudo.
+- **c98 / Phase 4 (2026-11-30):** Added `@Observable @MainActor MuxStore` (config
+  load/save, route and destination editing, secret set/delete, log refresh, local
+  `sendTestEvent` using `?wait=true`), and rebuilt `ContentView` as a
+  `NavigationSplitView` with Routes (route + destination editors, literal / `$VAR` /
+  secret field kinds), Secrets (masked entry), Agent (host/port, log tail) and About
+  panes. No hardcoded versions — About reads `Bundle.main`. 41 Swift Testing tests
+  pass, including store persistence and "secret values never enter config.json".
+  No live secrets, no launchd install, no Ping change.
