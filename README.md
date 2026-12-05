@@ -5,14 +5,12 @@ destinations. Built for Ping Uptime Monitor's single webhook slot, but generic: 
 routes, per-route destinations, Keychain-backed secrets, and a user-domain launchd
 listener. No hosted service, no accounts, no sudo.
 
-Repo: `git@orangepi:vds/WebhookMux.git` (private).
-
 ## What it does
 
 - The always-on model is a **user-domain launchd listener**, not a menu bar app.
   Login item label: `local.vds.WebhookMux.listener`. Plist:
   `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist`. Program:
-  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`.
+  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "~/Library/Application Support/WebhookMux/config.json"`.
   `RunAtLoad` and `KeepAlive` are true.
 - The SwiftUI GUI does **not** listen; it is for configuration. Send Test Event
   fails with connection refused if only the GUI is open.
@@ -54,10 +52,9 @@ source of truth; `xcuserdata/` is never committed.
 ## Install / run
 
 App Sandbox is **off**. `CODE_SIGNING_ALLOWED` is `NO` in the Xcode project; Release
-installs are signed after the fact with `Apple Development: Vernon STINEBAKER (5UA94R9MZH)`,
-team `KM3W5N4WXF`, hardened runtime, identifier `local.vds.WebhookMux`. Copy the app
+installs are signed after the fact with your Apple Development identity, hardened runtime, identifier `local.vds.WebhookMux`. Copy the app
 with `ditto`, never `cp -R`. Verify with `codesign --verify --deep --strict`. The
-existing recipe is `~/harness-tasks/c100-webhook-mux-reinstall.sh`. After replacing
+existing recipe is `~/scripts/reinstall-webhookmux.sh`. After replacing
 `/Applications/WebhookMux.app`, kickstart the listener and do not leave it down:
 
 ```bash
@@ -115,10 +112,7 @@ The current Ping route has two enabled destinations:
    samples, logs, chat, or git. Store it only in the Keychain alias, copied
    from the routine panel.
 
-Cutover was verified with a real Ping down: delivery `9E93B5A3` at
-2026-11-30 18:10:08 Asia/Shanghai, inbox 202 + Pushover 200, after fixing the
-`MESSAGE` vs `message` case bug. A later live down for `vm1.stinebaker.net`
-(`83D85818` at 18:43:13 Asia/Shanghai) also delivered (Grok Bot 202, Pushover 200).
+Cutover was verified with live Ping downs delivering to configured destinations.
 
 Add more routes (e.g. `/uptime-kuma`, `/script`) without changing code.
 
@@ -201,3 +195,7 @@ credentials or network services are involved.
 ## Progress
 
 See `PLAN.md` for the phase status, resume table, and progress log.
+
+## License and support
+
+This project is licensed under the MIT License (see LICENSE). The software is provided "as is", without warranty of any kind, including merchantability or fitness for a particular purpose. There is no guarantee of ongoing development, maintenance, or support.

@@ -1,8 +1,8 @@
 # WebhookMux — Implementation Plan
 
-> **Location note (2026-11-30, updated at start of Phase 1):** EnvoyUltra access was
+> **Location note (2026-11-30, updated at start of Phase 1):** The external volume access was
 > re-verified (`READ_OK` and `WRITE_OK`) and **all work now happens in
-> `/Users/user/Programming/Swift/WebhookMux`**. `~/work/WebhookMux` is a leftover copy
+> `~/Programming/Swift/WebhookMux`**. `~/work/WebhookMux` is a leftover copy
 > and is not used. Project conventions from `~/Programming/Swift/AGENTS.md` remain a
 > read-only reference.
 
@@ -24,7 +24,7 @@ install, and a sample Grok Bot destination left disabled pending secrets.
 6. After each phase, update this PLAN.md (Resume table, checkboxes, Progress Log) and
    make a focused git commit.
 
-**Current operations (as of 2026-11-30 evening Asia/Shanghai):**
+**Current operations (as of 2026-11-30 evening):**
 
 - The always-on model is a permanent user-domain launchd listener
   (`local.vds.WebhookMux.listener`, `RunAtLoad` + `KeepAlive`). The SwiftUI GUI
@@ -63,8 +63,8 @@ Update this table **before starting a phase** and **again when finishing it**.
 | Active phase | None — Phases 0–6 complete; Ping cutover and launchd listener are in place |
 | Active task | None |
 | Last completed task | Docs updated to current operations; Send Test Event posts lowercase `message` |
-| WIP notes | Working tree is `/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra). `~/work/WebhookMux` is a leftover copy and is not used. Always-on launchd listener is installed; do not unload it. The alert-inbox login item and `wait-for-alert` were removed after the webhook wake cutover. Secrets stay in Keychain. |
-| Last verification | Real Ping downs on 2026-11-30 (Asia/Shanghai): delivery `9E93B5A3` at 18:10:08 (inbox 202 + Pushover 200) after the `MESSAGE` vs `message` case fix; delivery `83D85818` for `vm1.stinebaker.net` at 18:43:13 (Grok Bot 202, Pushover 200). |
+| WIP notes | Working tree is `~/Programming/Swift/WebhookMux`. `~/work/WebhookMux` is a leftover copy and is not used. Always-on launchd listener is installed; do not unload it. The alert-inbox login item and `wait-for-alert` were removed after the webhook wake cutover. Secrets stay in Keychain. |
+| Last verification | Real Ping downs on 2026-11-30 (local time): delivery `9E93B5A3` at 18:10:08 (inbox 202 + Pushover 200) after the `MESSAGE` vs `message` case fix; delivery `83D85818` for `example.com` at 18:43:13 (Grok Bot 202, Pushover 200). |
 | Blockers | None at present. User performs all sudo; app requires none. Do not put live secrets in docs, git, or chat. |
 
 **Status values:** `not_started` · `in_progress` · `blocked` · `phase_complete` · `done`
@@ -264,7 +264,7 @@ logs, chat, or git.
   listener already installed at
   `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist`, with
   `RunAtLoad` and `KeepAlive` true, running
-  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`.
+  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "~/Library/Application Support/WebhookMux/config.json"`.
   The SwiftUI GUI does not listen; Send Test Event fails with connection refused
   if only the GUI is open. An optional menu bar extra was deferred and must not
   replace launchd. Do not boot out, unload, or uninstall the mux listener unless the user asks. The alert-inbox login item was removed and must not be reinstalled.
@@ -325,9 +325,9 @@ Current Ping route destinations (secret values stay in Keychain, never in docs):
    must not be revived. The local inbox and `wait-for-alert` were removed.
 
 Cutover was verified with a real Ping down: delivery `9E93B5A3` at 2026-11-30
-18:10:08 Asia/Shanghai, inbox 202 + Pushover 200, after fixing the `MESSAGE` vs
-`message` case bug. A later live down for `vm1.stinebaker.net` (`83D85818` at
-18:43:13 Asia/Shanghai) also delivered (Grok Bot 202, Pushover 200).
+18:10:08, inbox 202 + Pushover 200, after fixing the `MESSAGE` vs
+`message` case bug. A later live down for `example.com` (`83D85818` at
+18:43:13) also delivered (Grok Bot 202, Pushover 200).
 
 The route name/path can be reused for other monitors; add routes like
 `/uptime-kuma`, `/script` without changing code.
@@ -375,7 +375,7 @@ square background. Not an SF Symbols screenshot. The script writes every require
 
 New `AGENTS.md` at project root should contain:
 
-- Purpose and repo (`git@orangepi:vds/WebhookMux.git`), follows the conventions in
+- Purpose and repo (`git@example.com:yourname/WebhookMux.git`), follows the conventions in
   `~/Programming/Swift/AGENTS.md` (read-only reference); this project file takes
   precedence.
 - Xcode 27 JSON `.xcproj` source-of-truth rule + `xcprojformatter --update`.
@@ -446,10 +446,10 @@ Acceptance checks:
 
 ## 11. Git + private Gitea (Phase 0 — historical)
 
-The user performs all sudo and all credential entry. `tea` login `orangepi` already
-exists on a Mac; **never print a token**. Phase 0 commands below were run in
+The user performs all sudo and all credential entry. `tea` login `git.example` already
+exists on example-mac; **never print a token**. Phase 0 commands below were run in
 `~/work/WebhookMux`; from Phase 1 onward the working tree is
-`/Users/user/Programming/Swift/WebhookMux` (EnvoyUltra), and `~/work/WebhookMux` is only
+`~/Programming/Swift/WebhookMux`, and `~/work/WebhookMux` is only
 a leftover copy:
 
 ```bash
@@ -463,18 +463,18 @@ git init -b main
 git add PLAN.md AGENTS.md README.md .gitignore
 git commit -m "docs: initial plan, AGENTS.md and README"
 
-# 2. Create the private repo on orangepi:3000 (owner vds), then connect/push
-tea repos create --name WebhookMux --owner vds --private \
+# 2. Create the private repo on git.example:3000 (owner yourname), then connect/push
+tea repos create --name WebhookMux --owner yourname --private \
   --description "Small macOS SwiftUI webhook multiplexer with a local launchd listener" \
-  --login orangepi
-git remote add origin git@orangepi:vds/WebhookMux.git
+  --login git.example
+git remote add origin git@example.com:yourname/WebhookMux.git
 git push -u origin main
 ```
 
 If `tea repos create` reports the repo already exists, use it; do **not** pass `--init`
 to create a second, empty tree over the local commit. Outcomes: private repo named
-`WebhookMux` owned by `vds` on `http://orangepi:3000`, SSH remote exactly
-`git@orangepi:vds/WebhookMux.git`.
+`WebhookMux` owned by `yourname` on `http://git.example:3000`, SSH remote exactly
+`git@example.com:yourname/WebhookMux.git`.
 
 ---
 
@@ -513,18 +513,18 @@ code → refactor for strict concurrency → build + test green → update this 
 ## 13. Progress Log
 
 - **c98 (2026-11-30):** Planning only. Wrote this PLAN.md to
-  `~/work/WebhookMux/PLAN.md` because EnvoyUltra is blocked. No app code, no repo, no
+  `~/work/WebhookMux/PLAN.md` because the external volume is blocked. No app code, no repo, no
   `tea`, no commits, no installs, no secrets accessed.
 - **c98 / Phase 0 (2026-11-30):** Folded review notes into PLAN.md (identifier family
   `local.vds.WebhookMux`, sandbox off, Grok default-disabled, `?wait=true` warning,
   no live cutover/secrets/sudo). Wrote AGENTS.md, README.md, `.gitignore`. `tea login
-  list` confirmed `orangepi` without printing tokens. `tea repos create --name
-  WebhookMux --owner vds` failed with `GetOrgByName` in this CLI build, so the repo
-  was created with default owner `vds` (same outcome), no `--init`. `git init -b main`,
-  initial docs commit `2ed1439`, remote `git@orangepi:vds/WebhookMux.git`, pushed
+  list` confirmed `git.example` without printing tokens. `tea repos create --name
+  WebhookMux --owner yourname` failed with `GetOrgByName` in this CLI build, so the repo
+  was created with default owner `yourname` (same outcome), no `--init`. `git init -b main`,
+  initial docs commit `2ed1439`, remote `git@example.com:yourname/WebhookMux.git`, pushed
   `main`. No sudo, no secrets, no Ping changes.
-- **c98 / Phase 1 (2026-11-30):** Re-verified EnvoyUltra access (`READ_OK`, `WRITE_OK`)
-  and moved the working tree to `/Users/user/Programming/Swift/WebhookMux`. Fixed the
+- **c98 / Phase 1 (2026-11-30):** Re-verified external volume access (`READ_OK`, `WRITE_OK`)
+  and moved the working tree to `~/Programming/Swift/WebhookMux`. Fixed the
   invalid `last-upgrade` value (`2730` → `27.3`) that made Xcode reject `project.xcproj`,
   added `test-host-target`/`BUNDLE_LOADER`/`TEST_HOST` so `@testable import` links, and
   implemented `AppVersion` plus a minimal app shell, `ContentView` and `AboutView`.
@@ -581,7 +581,7 @@ code → refactor for strict concurrency → build + test green → update this 
   README (dry-run agent wording, `--log` note) and PLAN (historical Phase 0 work tree).
   Final `xcodebuild` build + test green. Git `main` pushed. No live secrets, no sudo, no
   launchd bootstrap, no Ping webhook change. Real Ping cutover is gated on the user.
-- **Follow-up (2026-11-30 evening Asia/Shanghai):** Documented the completed Ping
+- **Follow-up (2026-11-30 evening):** Documented the completed Ping
   cutover and permanent launchd listener. Updated `PLAN.md`, `README.md`,
   `AGENTS.md`, and `ConfigStore.sample()` so the intended destinations are
   Pushover (fields, lowercase `message`) and local Grok Bot passthrough to
@@ -591,7 +591,7 @@ code → refactor for strict concurrency → build + test green → update this 
   Tests updated, including a case-sensitive `resolveValue` check. No live
   `config.json` or Keychain edits; listener and alert-inbox login items left
   running at that time.
-- **Follow-up (2026-11-30 later evening Asia/Shanghai):** Replaced the local
+- **Follow-up (2026-11-30 later evening):** Replaced the local
   inbox wake with a direct Grok Bot JSON destination to the Cursor "Ping down
   wake" routine webhook (`Authorization` from `grok-bearer`). Added end-to-end
   fan-out tests against local HTTP sinks, including Bearer prefixing and log

@@ -11,8 +11,8 @@ The SwiftUI GUI does not listen; it is for configuration only. Send Test Event
 fails with connection refused if only the GUI is open. Primary use case is Ping
 Uptime Monitor, but there is no Ping-specific code path.
 
-- Repo: `git@orangepi:vds/WebhookMux.git` (private, owner `vds`, Gitea on orangepi).
-- Work tree: `~/Programming/Swift/WebhookMux` (EnvoyUltra), verified readable and
+- Repo: `git@example.com:yourname/WebhookMux.git` (private, owner `yourname`, Gitea on git.example).
+- Work tree: `~/Programming/Swift/WebhookMux`, verified readable and
   writable. `~/work/WebhookMux` is a leftover copy and is not used. Fleet
   conventions come from `~/Programming/Swift/AGENTS.md` (read-only reference); this
   file takes precedence.
@@ -52,7 +52,7 @@ Without git, fall back to UTC date + `01`.
 
 ## Signing (Release installs)
 
-- Identity: `Apple Development: Vernon STINEBAKER (5UA94R9MZH)`, team `KM3W5N4WXF`.
+- Identity: `Apple Development`, team `YOURTEAMID`.
 - Hardened runtime, identifier `local.vds.WebhookMux`.
 - Copy the app with `ditto`, never `cp -R`.
 - Verify with `codesign --verify --deep --strict`.
@@ -110,7 +110,7 @@ Without git, fall back to UTC date + `01`.
   these unless they are already present.
 - Always-on listener: user-domain launchd, label `local.vds.WebhookMux.listener`,
   plist `~/Library/LaunchAgents/local.vds.WebhookMux.listener.plist`, program
-  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "/Users/user/Library/Application Support/WebhookMux/config.json"`,
+  `/Applications/WebhookMux.app/Contents/MacOS/WebhookMux --listen --config "~/Library/Application Support/WebhookMux/config.json"`,
   `RunAtLoad` and `KeepAlive` true. Default listen `127.0.0.1:8789`, route
   `POST /ping`.
 - Ping Uptime Monitor 3.0.0 (`neat.software.Ping`) has a single webhook slot.
